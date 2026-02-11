@@ -1,55 +1,62 @@
+# AGB-HR-SYSTEM — своя БД и ресурсы, не пересекаются с другими проектами
 services:
   postgres:
     image: postgres:15-alpine
-    container_name: agb_hr_postgres
+    container_name: agb_hr_system_postgres
     environment:
-      POSTGRES_DB: agb_hr
-      POSTGRES_USER: agb_hr
-      POSTGRES_PASSWORD: agb_hr_secure
+      POSTGRES_DB: agb_hr_system
+      POSTGRES_USER: agb_hr_system
+      POSTGRES_PASSWORD: agbhr_system_secure
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - agb_hr_system_postgres_data:/var/lib/postgresql/data
     ports:
-      - "5435:5432"
+      - "5436:5432"
     networks:
-      - agb_hr_network
+      - agb_hr_system_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agb_hr_system -d agb_hr_system"]
+      interval: 3s
+      timeout: 5s
+      retries: 5
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: agb_hr_backend
+    container_name: agb_hr_system_backend
     environment:
-      DATABASE_URL: postgresql://agb_hr:agb_hr_secure@postgres:5432/agb_hr
+      DATABASE_URL: postgresql://agb_hr_system:agbhr_system_secure@postgres:5432/agb_hr_system
       SECRET_KEY: dev-secret-key-change-in-production
       FLASK_ENV: development
     volumes:
       - ./backend:/app
-      - uploads_data:/app/uploads
+      - agb_hr_system_uploads:/app/uploads
     ports:
-      - "5000:5000"
+      - "5001:5000"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     networks:
-      - agb_hr_network
+      - agb_hr_system_network
     restart: unless-stopped
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: agb_hr_frontend
+    container_name: agb_hr_system_frontend
     ports:
-      - "3000:3000"
+      - "3080:3000"
     depends_on:
       - backend
     networks:
-      - agb_hr_network
+      - agb_hr_system_network
     restart: unless-stopped
 
 volumes:
-  postgres_data:
-  uploads_data:
+  agb_hr_system_postgres_data:
+  agb_hr_system_uploads:
 
 networks:
-  agb_hr_network:
+  agb_hr_system_network:
     driver: bridge

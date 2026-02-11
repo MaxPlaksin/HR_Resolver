@@ -16,11 +16,12 @@ class User(UserMixin, db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
-    email = db.Column(db.String(120), unique=True, nullable=False)
+    email = db.Column(db.String(120), unique=True, nullable=True)  # можно добавить позже
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), nullable=False, default='user')  # admin | user
     full_name = db.Column(db.String(120), nullable=False)
     is_active = db.Column(db.Boolean, default=True)
+    probation_passed = db.Column(db.Boolean, default=False)  # отметка о прохождении испытательного срока
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     last_login = db.Column(db.DateTime)
 
@@ -32,10 +33,11 @@ class User(UserMixin, db.Model):
         return {
             'id': self.id,
             'username': self.username,
-            'email': self.email,
+            'email': self.email or '',
             'role': self.role,
             'fullName': self.full_name,
             'isActive': self.is_active,
+            'probationPassed': self.probation_passed,
             'createdAt': self.created_at.isoformat(),
             'lastLogin': self.last_login.isoformat() if self.last_login else None,
         }
@@ -48,18 +50,20 @@ class User(UserMixin, db.Model):
 
 
 class Task(db.Model):
-    """Задача: назначена пользователю, дата постановки, срок выполнения (ставит админ)."""
+    """Задача: назначена пользователю, дата постановки, срок выполнения (ставит админ). Рейтинг и комментарий админа — по задаче."""
     __tablename__ = 'tasks'
 
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(300), nullable=False)
     description = db.Column(db.Text, nullable=False)
-    set_date = db.Column(db.DateTime, nullable=False)   # дата постановки
-    due_date = db.Column(db.DateTime, nullable=False)  # срок выполнения (время ставит админ)
+    set_date = db.Column(db.DateTime, nullable=False)
+    due_date = db.Column(db.DateTime, nullable=False)
     assignee_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    admin_rating = db.Column(db.Integer, nullable=True)   # 1, 2 или 3 звезды (только админ)
+    admin_comment = db.Column(db.Text, nullable=True)     # комментарий проверки (что так/не так)
 
     reports = db.relationship('WorkReport', backref='task', lazy=True, cascade='all, delete-orphan')
 
@@ -77,6 +81,8 @@ class Task(db.Model):
             'createdAt': self.created_at.isoformat(),
             'updatedAt': self.updated_at.isoformat(),
             'reportsCount': len(self.reports),
+            'adminRating': self.admin_rating,
+            'adminComment': self.admin_comment or '',
         }
 
     def __repr__(self):
@@ -112,6 +118,8 @@ class WorkReport(db.Model):
             'createdAt': self.created_at.isoformat(),
             'updatedAt': self.updated_at.isoformat(),
             'screenshots': [f.to_dict() for f in self.screenshots],
+            'adminRating': self.task.admin_rating if self.task else None,
+            'adminComment': (self.task.admin_comment or '') if self.task else '',
         }
 
     def __repr__(self):

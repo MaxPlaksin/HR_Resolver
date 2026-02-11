@@ -11,6 +11,7 @@ import html
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from models import db, User
+from utils.logger import logger
 
 auth_bp = Blueprint('auth', __name__)
 
@@ -111,19 +112,18 @@ def login():
     
     if user and check_password_hash(user.password_hash, data['password']):
         if not user.is_active:
+            logger.warning('login: аккаунт деактивирован: %s', user.username)
             return jsonify({'error': 'Аккаунт деактивирован'}), 403
-        
-        # Обновляем время последнего входа
         user.last_login = datetime.utcnow()
         db.session.commit()
-        
         login_user(user, remember=data.get('remember', False))
-        
+        logger.info('login: успешный вход user_id=%s username=%s', user.id, user.username)
         return jsonify({
             'message': 'Успешный вход в систему',
             'user': user.to_dict()
         }), 200
     else:
+        logger.warning('login: неверные данные для username=%s', data.get('username', ''))
         return jsonify({'error': 'Неверные учетные данные'}), 401
 
 @auth_bp.route('/api/auth/logout', methods=['POST'])

@@ -1,11 +1,33 @@
 #!/usr/bin/env python3
-"""Инициализация БД AGB-HR-SYSTEM: создание таблиц."""
+"""Инициализация БД AGB-HR-SYSTEM (PostgreSQL): создание таблиц и миграции."""
 from app import app, db
+from sqlalchemy import text
 
 def init_db():
     with app.app_context():
         db.create_all()
-        print("✅ Таблицы созданы. Для создания администратора запустите: python create_admin.py")
+        # Для существующей БД (ранее email был NOT NULL): разрешить NULL (PostgreSQL)
+        try:
+            db.session.execute(text('ALTER TABLE users ALTER COLUMN email DROP NOT NULL'))
+            db.session.commit()
+            print("✅ Колонка users.email обновлена (email можно не указывать).")
+        except Exception:
+            db.session.rollback()
+        for col, typ in [('admin_rating', 'INTEGER'), ('admin_comment', 'TEXT')]:
+            try:
+                db.session.execute(text(f'ALTER TABLE tasks ADD COLUMN {col} {typ}'))
+                db.session.commit()
+                print(f"✅ Добавлена колонка tasks.{col}")
+            except Exception:
+                db.session.rollback()
+        # PostgreSQL: BOOLEAN с DEFAULT FALSE
+        try:
+            db.session.execute(text('ALTER TABLE users ADD COLUMN probation_passed BOOLEAN DEFAULT FALSE'))
+            db.session.commit()
+            print("✅ Добавлена колонка users.probation_passed")
+        except Exception:
+            db.session.rollback()
+        print("✅ Таблицы созданы (PostgreSQL). Для создания администратора: python create_admin.py")
 
 if __name__ == '__main__':
     init_db()

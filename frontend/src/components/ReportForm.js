@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import styled from 'styled-components';
-import { theme } from '../theme';
 
 const ModalOverlay = styled.div`
   position: fixed;
@@ -10,59 +9,71 @@ const ModalOverlay = styled.div`
   align-items: center;
   justify-content: center;
   z-index: 100;
-  padding: 20px;
+  padding: 16px;
+  padding-top: max(16px, env(safe-area-inset-top));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
   overflow: auto;
+  -webkit-overflow-scrolling: touch;
 `;
 
 const Modal = styled.div`
-  background: ${theme.bgCard};
-  border: 1px solid ${theme.border};
-  border-radius: ${theme.radius};
+  background: ${(p) => p.theme.bgCard};
+  border: 1px solid ${(p) => p.theme.border};
+  border-radius: ${(p) => p.theme.radius};
   padding: 24px;
   width: 100%;
   max-width: 500px;
   max-height: 90vh;
   overflow: auto;
+  margin: auto;
+  @media (max-width: 480px) {
+    padding: 16px;
+    max-height: 85vh;
+  }
 `;
 
 const ModalTitle = styled.h3`
   margin-bottom: 20px;
-  color: ${theme.text};
+  color: ${(p) => p.theme.text};
 `;
 
 const Label = styled.label`
   display: block;
   margin-bottom: 4px;
-  color: ${theme.textMuted};
+  color: ${(p) => p.theme.textMuted};
   font-size: 13px;
 `;
 
 const Textarea = styled.textarea`
   width: 100%;
-  padding: 10px 12px;
+  padding: 12px;
   margin-bottom: 12px;
-  background: ${theme.bg};
-  border: 1px solid ${theme.border};
-  border-radius: ${theme.radius};
-  color: ${theme.text};
-  font-size: 14px;
   min-height: 100px;
+  background: ${(p) => p.theme.bg};
+  border: 1px solid ${(p) => p.theme.border};
+  border-radius: ${(p) => p.theme.radius};
+  color: ${(p) => p.theme.text};
+  font-size: 16px;
   resize: vertical;
   &:focus {
     outline: none;
-    border-color: ${theme.accent};
+    border-color: ${(p) => p.theme.accent};
+  }
+  @media (max-width: 480px) {
+    min-height: 120px;
   }
 `;
 
 const Select = styled.select`
   width: 100%;
-  padding: 10px 12px;
+  padding: 12px;
+  min-height: 48px;
   margin-bottom: 12px;
-  background: ${theme.bg};
-  border: 1px solid ${theme.border};
-  border-radius: ${theme.radius};
-  color: ${theme.text};
-  font-size: 14px;
+  background: ${(p) => p.theme.bg};
+  border: 1px solid ${(p) => p.theme.border};
+  border-radius: ${(p) => p.theme.radius};
+  color: ${(p) => p.theme.text};
+  font-size: 16px;
 `;
 
 const Row = styled.div`
@@ -71,47 +82,59 @@ const Row = styled.div`
 
 const FileHint = styled.div`
   font-size: 12px;
-  color: ${theme.textMuted};
+  color: ${(p) => p.theme.textMuted};
   margin-top: 4px;
 `;
 
 const Buttons = styled.div`
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 20px;
+  @media (max-width: 480px) {
+    flex-direction: column;
+  }
 `;
 
 const Btn = styled.button`
-  padding: 10px 18px;
-  background: ${theme.accent};
+  padding: 12px 18px;
+  min-height: 44px;
+  background: ${(p) => p.theme.accent};
   color: white;
   border: none;
-  border-radius: ${theme.radius};
+  border-radius: ${(p) => p.theme.radius};
   font-size: 14px;
   font-weight: 500;
   &:hover {
-    background: ${theme.accentHover};
+    background: ${(p) => p.theme.accentHover};
   }
   &:disabled {
     opacity: 0.7;
     cursor: not-allowed;
   }
+  @media (max-width: 480px) {
+    flex: 1;
+  }
 `;
 
 const BtnSecondary = styled.button`
-  padding: 10px 18px;
+  padding: 12px 18px;
+  min-height: 44px;
   background: transparent;
-  border: 1px solid ${theme.border};
-  color: ${theme.textMuted};
-  border-radius: ${theme.radius};
+  border: 1px solid ${(p) => p.theme.border};
+  color: ${(p) => p.theme.textMuted};
+  border-radius: ${(p) => p.theme.radius};
   font-size: 14px;
   &:hover {
-    color: ${theme.text};
+    color: ${(p) => p.theme.text};
+  }
+  @media (max-width: 480px) {
+    flex: 1;
   }
 `;
 
 const Error = styled.div`
-  color: ${theme.danger};
+  color: ${(p) => p.theme.danger};
   font-size: 13px;
   margin-bottom: 8px;
 `;
@@ -189,6 +212,7 @@ const ReportForm = ({ taskId, onClose, onSubmitted }) => {
               accept="image/png,image/jpeg,image/jpg,image/gif,image/webp"
               multiple
               onChange={(e) => setFiles(Array.from(e.target.files || []))}
+              style={{ minHeight: 44, padding: 8 }}
             />
             <FileHint>Можно выбрать несколько файлов. Форматы: png, jpg, jpeg, gif, webp</FileHint>
           </Row>

@@ -13,7 +13,7 @@
 
 - **Backend:** Flask, PostgreSQL, Flask-Login.
 - **Frontend:** React, styled-components.
-- **БД:** отдельная база `agb_hr`.
+- **БД:** отдельная база PostgreSQL `agb_hr_system` (свои имя БД, пользователь, пароль и порт — не пересекается с другими проектами).
 
 ## Структура проекта
 
@@ -43,23 +43,38 @@ AGB-HR-SYSTEM/
 
 ## Запуск
 
-### Docker
+### Разработка (быстрое применение изменений)
+
+Бэкенд и БД в Docker, фронтенд локально — правки в коде подхватываются без пересборки.
+
+1. Запустить только бэкенд и БД:
+   ```bash
+   docker compose up -d postgres backend
+   ```
+2. В отдельном терминале — фронтенд:
+   ```bash
+   cd frontend && npm start
+   ```
+3. Открыть http://localhost:3000 (логин: **admin** / **agb-admin**).
+
+API запросы с фронта идут на http://localhost:5001 через proxy в `package.json`.
+
+### Docker (полный стек, для деплоя на сервер)
 
 ```bash
-docker-compose up --build
+docker compose up --build -d
 ```
 
-- Фронтенд: http://localhost:3000  
-- API: http://localhost:5000  
+- Фронтенд: http://localhost:3080  
+- API: через тот же хост (прокси в nginx).
 
 ### Первый запуск (создание таблиц и админа)
 
 После первого запуска БД и бэкенда:
 
 ```bash
-cd backend
-python init_db.py
-python create_admin.py
+docker compose exec backend python init_db.py
+docker compose exec backend python create_admin.py
 ```
 
 Логин администратора: **admin** / **agb-admin**.
@@ -67,7 +82,7 @@ python create_admin.py
 ## Важно
 
 - **Тот проект** (что был за основу) **не меняется**: его код и база данных остаются как есть.
-- **Данные и БД не забираем**: у AGB-HR своя база `agb_hr`, свои таблицы, общих данных с другим проектом нет.
+- **Данные и БД не забираем**: у AGB-HR-SYSTEM своя база **`agb_hr_system`**, свой пользователь БД, свой порт (5436), свои тома Docker — общих данных и ресурсов с другим проектом нет.
 - Всё сделано **с нуля** под эту задачу: свой бэкенд, свой фронт, только идея взята за основу.
 
 ## Репозиторий

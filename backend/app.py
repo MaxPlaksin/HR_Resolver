@@ -3,8 +3,10 @@ AGB-HR-SYSTEM: система для сотрудников на испытат�
 Админ создаёт пользователей и задачи; пользователь сдаёт отчёты (текст + скриншоты + статус).
 """
 import os
+import re
 from datetime import datetime
-from flask import Flask, request, jsonify, send_from_directory
+from io import BytesIO
+from flask import Flask, request, jsonify, send_from_directory, send_file
 from flask_cors import CORS
 from flask_login import LoginManager, current_user, login_required
 from flask_wtf.csrf import CSRFProtect
@@ -14,6 +16,7 @@ from werkzeug.security import generate_password_hash
 from config import Config
 from models import db, User, Task, WorkReport, ReportFile
 from auth import auth_bp, admin_required
+from utils.logger import logger
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -59,61 +62,154 @@ def allowed_file(filename):
 def list_users():
     if not current_user.is_admin():
         return jsonify({'error': 'Доступ только для администратора'}), 403
-    users = User.query.order_by(User.full_name).all()
+    deleted = request.args.get('deleted') == '1'
+    users = User.query.filter_by(is_active=not deleted).all()
+    users.sort(key=lambda u: (0 if u.role == 'admin' else 1, (u.full_name or '').lower()))
     return jsonify([u.to_dict() for u in users])
 
 
 @app.route('/api/users', methods=['POST'])
 @admin_required
+@csrf.exempt
 def create_user():
-    data = request.get_json()
-    if not data or not all(k in data for k in ('username', 'email', 'password', 'fullName')):
-        return jsonify({'error': 'Нужны поля: username, email, password, fullName'}), 400
-    if User.query.filter_by(username=data['username']).first():
-        return jsonify({'error': 'Пользователь с таким логином уже есть'}), 400
-    if User.query.filter_by(email=data['email']).first():
-        return jsonify({'error': 'Пользователь с таким email уже есть'}), 400
-    if len(data['password']) < 8:
+    data = request.get_json() or {}
+    logger.info('create_user: запрос от admin id=%s, ключи=%s', current_user.id, list(data.keys()))
+    if not data or not all(k in data for k in ('username', 'password', 'fullName')):
+        logger.warning('create_user: не хватает полей (нужны username, password, fullName)')
+        return jsonify({'error': 'Нужны поля: username, password, fullName'}), 400
+    username = (data.get('username') or '').strip()
+    full_name = (data.get('fullName') or '').strip()
+    password = data.get('password') or ''
+    email_raw = (data.get('email') or '').strip()
+    if not username:
+        logger.warning('create_user: пустой username')
+        return jsonify({'error': 'Укажите логин'}), 400
+    if not full_name:
+        logger.warning('create_user: пустое fullName')
+        return jsonify({'error': 'Укажите полное имя'}), 400
+    if len(password) < 8:
+        logger.warning('create_user: пароль короче 8 символов')
         return jsonify({'error': 'Пароль не менее 8 символов'}), 400
-    user = User(
-        username=data['username'],
-        email=data['email'],
-        password_hash=generate_password_hash(data['password']),
-        full_name=data['fullName'],
-        role=data.get('role', 'user')
-    )
-    db.session.add(user)
-    db.session.commit()
-    return jsonify(user.to_dict()), 201
+    if User.query.filter_by(username=username).first():
+        logger.warning('create_user: логин уже занят: %s', username)
+        return jsonify({'error': 'Пользователь с таким логином уже есть'}), 400
+    email = None
+    if email_raw:
+        if not re.match(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$', email_raw):
+            logger.warning('create_user: неверный формат email: %s', email_raw)
+            return jsonify({'error': 'Неверный формат email'}), 400
+        if User.query.filter_by(email=email_raw).first():
+            logger.warning('create_user: email уже занят: %s', email_raw)
+            return jsonify({'error': 'Пользователь с таким email уже есть'}), 400
+        email = email_raw
+    role = (data.get('role') or 'user').strip()
+    if role not in ('admin', 'user'):
+        role = 'user'
+    try:
+        user = User(
+            username=username,
+            email=email,
+            password_hash=generate_password_hash(password),
+            full_name=full_name,
+            role=role
+        )
+        db.session.add(user)
+        db.session.commit()
+        logger.info('create_user: создан user id=%s username=%s', user.id, user.username)
+        return jsonify(user.to_dict()), 201
+    except Exception as e:
+        db.session.rollback()
+        logger.exception('create_user: ошибка при создании пользователя: %s', e)
+        return jsonify({'error': 'Ошибка сохранения. Проверьте логи сервера.'}), 500
 
 
 @app.route('/api/users/<int:user_id>', methods=['PUT'])
 @admin_required
+@csrf.exempt
 def update_user(user_id):
     user = User.query.get_or_404(user_id)
-    data = request.get_json()
+    data = request.get_json() or {}
+    logger.info('update_user: user_id=%s, ключи=%s', user_id, list(data.keys()))
+    if 'username' in data:
+        uname = (data.get('username') or '').strip()
+        if uname:
+            if not re.match(r'^[a-zA-Z0-9_@.-]+$', uname):
+                return jsonify({'error': 'Логин содержит недопустимые символы'}), 400
+            other = User.query.filter_by(username=uname).first()
+            if other and other.id != user.id:
+                return jsonify({'error': 'Пользователь с таким логином уже есть'}), 400
+            user.username = uname
     if data.get('fullName'):
-        user.full_name = data['fullName']
-    if data.get('email'):
-        user.email = data['email']
+        user.full_name = (data['fullName'] or '').strip() or user.full_name
+    if 'role' in data and data['role'] in ('admin', 'user'):
+        user.role = data['role']
+    if 'email' in data:
+        email_val = (data.get('email') or '').strip()
+        if email_val:
+            if not re.match(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$', email_val):
+                logger.warning('update_user: неверный формат email: %s', email_val)
+                return jsonify({'error': 'Неверный формат email'}), 400
+            other = User.query.filter_by(email=email_val).first()
+            if other and other.id != user.id:
+                logger.warning('update_user: email уже занят: %s', email_val)
+                return jsonify({'error': 'Пользователь с таким email уже есть'}), 400
+            user.email = email_val
+            logger.info('update_user: установлен email для user_id=%s', user_id)
+        else:
+            user.email = None
     if data.get('isActive') is not None:
         user.is_active = bool(data['isActive'])
+    if data.get('probationPassed') is not None:
+        user.probation_passed = bool(data['probationPassed'])
     if data.get('password'):
         if len(data['password']) >= 8:
             user.password_hash = generate_password_hash(data['password'])
-    db.session.commit()
-    return jsonify(user.to_dict())
+    try:
+        db.session.commit()
+        return jsonify(user.to_dict())
+    except Exception as e:
+        db.session.rollback()
+        logger.exception('update_user: ошибка: %s', e)
+        return jsonify({'error': 'Ошибка сохранения'}), 500
+
+
+@app.route('/api/users/candidates', methods=['GET'])
+@admin_required
+def list_candidates():
+    """Кандидаты на выбывание: пользователи (не админы), отсортированы по сумме звёзд по задачам (сначала с наименьшим баллом)."""
+    users = User.query.filter_by(role='user', is_active=True).all()
+    result = []
+    for u in users:
+        total = 0
+        count = 0
+        for t in u.assigned_tasks:
+            if t.admin_rating is not None:
+                total += t.admin_rating
+                count += 1
+        result.append({
+            'userId': u.id,
+            'fullName': u.full_name,
+            'username': u.username,
+            'totalStars': total,
+            'tasksRatedCount': count,
+            'tasksTotalCount': len(u.assigned_tasks),
+            'probationPassed': u.probation_passed,
+        })
+    result.sort(key=lambda x: (x['totalStars'], -x['tasksRatedCount']))
+    return jsonify(result)
 
 
 @app.route('/api/users/<int:user_id>', methods=['DELETE'])
 @admin_required
+@csrf.exempt
 def delete_user(user_id):
     user = User.query.get_or_404(user_id)
     if user.id == current_user.id:
         return jsonify({'error': 'Нельзя удалить себя'}), 400
-    db.session.delete(user)
+    user.is_active = False
     db.session.commit()
-    return jsonify({'message': 'Пользователь удалён'}), 200
+    logger.info('delete_user: пользователь id=%s переведён в корзину', user_id)
+    return jsonify({'message': 'Пользователь перемещён в корзину'}), 200
 
 
 # ——— Задачи (админ создаёт и назначает, пользователь видит свои) ———
@@ -129,6 +225,7 @@ def list_tasks():
 
 @app.route('/api/tasks', methods=['POST'])
 @admin_required
+@csrf.exempt
 def create_task():
     data = request.get_json()
     if not data or not all(k in data for k in ('title', 'description', 'assigneeId', 'setDate', 'dueDate')):
@@ -162,6 +259,7 @@ def get_task(task_id):
 
 @app.route('/api/tasks/<int:task_id>', methods=['PUT'])
 @admin_required
+@csrf.exempt
 def update_task(task_id):
     task = Task.query.get_or_404(task_id)
     data = request.get_json()
@@ -181,6 +279,11 @@ def update_task(task_id):
             pass
     if data.get('assigneeId') is not None:
         task.assignee_id = int(data['assigneeId'])
+    if 'adminRating' in data:
+        r = data['adminRating']
+        task.admin_rating = int(r) if r in (1, 2, 3) else None
+    if 'adminComment' in data:
+        task.admin_comment = (data['adminComment'] or '').strip() or None
     task.updated_at = datetime.utcnow()
     db.session.commit()
     return jsonify(task.to_dict())
@@ -188,6 +291,7 @@ def update_task(task_id):
 
 @app.route('/api/tasks/<int:task_id>', methods=['DELETE'])
 @admin_required
+@csrf.exempt
 def delete_task(task_id):
     task = Task.query.get_or_404(task_id)
     for report in task.reports:
@@ -226,6 +330,7 @@ def list_task_reports(task_id):
 
 @app.route('/api/tasks/<int:task_id>/reports', methods=['POST'])
 @login_required
+@csrf.exempt
 def submit_report(task_id):
     task = Task.query.get_or_404(task_id)
     if task.assignee_id != current_user.id:
@@ -283,6 +388,70 @@ def get_report(report_id):
     if not current_user.is_admin() and report.user_id != current_user.id:
         return jsonify({'error': 'Нет доступа'}), 403
     return jsonify(report.to_dict())
+
+
+@app.route('/api/reports/<int:report_id>/export', methods=['GET'])
+@login_required
+def export_report_word(report_id):
+    """Экспорт отчёта в Word: подпись (кто сделал), текст, скриншоты."""
+    report = WorkReport.query.get_or_404(report_id)
+    if not current_user.is_admin() and report.user_id != current_user.id:
+        return jsonify({'error': 'Нет доступа'}), 403
+    try:
+        from docx import Document
+        from docx.shared import Inches
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+    except ImportError:
+        return jsonify({'error': 'Модуль python-docx не установлен'}), 500
+    doc = Document()
+    # Заголовок и подпись сверху
+    doc.add_heading('Отчёт о работе', 0)
+    p = doc.add_paragraph()
+    p.add_run('Выполнил: ').bold = True
+    p.add_run(report.user.full_name if report.user else '—')
+    doc.add_paragraph('Дата: ' + (report.created_at.strftime('%d.%m.%Y %H:%M') if report.created_at else '—'))
+    doc.add_paragraph()
+    # Задача
+    doc.add_paragraph()
+    p = doc.add_paragraph()
+    p.add_run('Задача: ').bold = True
+    p.add_run(report.task.title if report.task else '—')
+    doc.add_paragraph()
+    # Что сделано
+    p = doc.add_paragraph()
+    p.add_run('Что сделано:').bold = True
+    doc.add_paragraph(report.report_text or '—')
+    if report.comment:
+        p = doc.add_paragraph()
+        p.add_run('Комментарий:').bold = True
+        doc.add_paragraph(report.comment)
+    status_label = {'completed': 'Выполнил', 'not_completed': 'Не выполнил', 'in_progress': 'В процессе'}.get(report.status, report.status)
+    p = doc.add_paragraph()
+    p.add_run('Статус: ').bold = True
+    p.add_run(status_label)
+    # Скриншоты
+    if report.screenshots:
+        doc.add_paragraph()
+        p = doc.add_paragraph()
+        p.add_run('Скриншоты:').bold = True
+        for f in report.screenshots:
+            path = os.path.join(UPLOAD_FOLDER, f.file_path)
+            if os.path.isfile(path):
+                try:
+                    doc.add_paragraph(f.original_filename)
+                    doc.add_picture(path, width=Inches(5))
+                except Exception:
+                    doc.add_paragraph(f.original_filename + ' (файл не удалось вставить)')
+    buffer = BytesIO()
+    doc.save(buffer)
+    buffer.seek(0)
+    safe_name = f"report_{report.id}.docx"
+    return send_file(
+        buffer,
+        as_attachment=True,
+        download_name=safe_name,
+        mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    )
 
 
 # ——— Раздача загруженных файлов отчётов ———

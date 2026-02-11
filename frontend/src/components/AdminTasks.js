@@ -1,41 +1,50 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
-import { theme } from '../theme';
 
 const PageTitle = styled.h2`
-  color: ${theme.text};
+  color: ${(p) => p.theme.text};
   margin-bottom: 20px;
   font-size: 20px;
 `;
 
 const Btn = styled.button`
-  padding: 10px 18px;
-  background: ${theme.accent};
+  padding: 12px 18px;
+  min-height: 44px;
+  background: ${(p) => p.theme.accent};
   color: white;
   border: none;
-  border-radius: ${theme.radius};
+  border-radius: ${(p) => p.theme.radius};
   font-size: 14px;
   font-weight: 500;
   margin-bottom: 20px;
   &:hover {
-    background: ${theme.accentHover};
+    background: ${(p) => p.theme.accentHover};
   }
+  @media (max-width: 480px) {
+    width: 100%;
+  }
+`;
+
+const TableWrap = styled.div`
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: ${(p) => p.theme.radius};
+  border: 1px solid ${(p) => p.theme.border};
 `;
 
 const Table = styled.table`
   width: 100%;
+  min-width: 480px;
   border-collapse: collapse;
-  background: ${theme.bgCard};
-  border-radius: ${theme.radius};
-  overflow: hidden;
-  border: 1px solid ${theme.border};
+  background: ${(p) => p.theme.bgCard};
 `;
 
 const Th = styled.th`
   text-align: left;
   padding: 12px 16px;
-  background: ${theme.bg};
-  color: ${theme.textMuted};
+  background: ${(p) => p.theme.bg};
+  color: ${(p) => p.theme.textMuted};
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
@@ -43,8 +52,8 @@ const Th = styled.th`
 
 const Td = styled.td`
   padding: 12px 16px;
-  border-top: 1px solid ${theme.border};
-  color: ${theme.text};
+  border-top: 1px solid ${(p) => p.theme.border};
+  color: ${(p) => p.theme.text};
   font-size: 14px;
 `;
 
@@ -56,62 +65,68 @@ const ModalOverlay = styled.div`
   align-items: center;
   justify-content: center;
   z-index: 100;
-  padding: 20px;
+  padding: 16px;
   overflow: auto;
+  -webkit-overflow-scrolling: touch;
 `;
 
 const Modal = styled.div`
-  background: ${theme.bgCard};
-  border: 1px solid ${theme.border};
-  border-radius: ${theme.radius};
+  background: ${(p) => p.theme.bgCard};
+  border: 1px solid ${(p) => p.theme.border};
+  border-radius: ${(p) => p.theme.radius};
   padding: 24px;
   width: 100%;
   max-width: 500px;
   max-height: 90vh;
   overflow: auto;
+  margin: auto;
+  @media (max-width: 480px) {
+    padding: 16px;
+  }
 `;
 
 const ModalTitle = styled.h3`
   margin-bottom: 20px;
-  color: ${theme.text};
+  color: ${(p) => p.theme.text};
 `;
 
 const Input = styled.input`
   width: 100%;
-  padding: 10px 12px;
+  padding: 12px;
+  min-height: 48px;
   margin-bottom: 12px;
-  background: ${theme.bg};
-  border: 1px solid ${theme.border};
-  border-radius: ${theme.radius};
-  color: ${theme.text};
-  font-size: 14px;
+  background: ${(p) => p.theme.bg};
+  border: 1px solid ${(p) => p.theme.border};
+  border-radius: ${(p) => p.theme.radius};
+  color: ${(p) => p.theme.text};
+  font-size: 16px;
   &:focus {
     outline: none;
-    border-color: ${theme.accent};
+    border-color: ${(p) => p.theme.accent};
   }
 `;
 
 const Textarea = styled.textarea`
   width: 100%;
-  padding: 10px 12px;
+  padding: 12px;
   margin-bottom: 12px;
-  background: ${theme.bg};
-  border: 1px solid ${theme.border};
-  border-radius: ${theme.radius};
-  color: ${theme.text};
-  font-size: 14px;
   min-height: 80px;
+  background: ${(p) => p.theme.bg};
+  border: 1px solid ${(p) => p.theme.border};
+  border-radius: ${(p) => p.theme.radius};
+  color: ${(p) => p.theme.text};
+  font-size: 16px;
   resize: vertical;
   &:focus {
     outline: none;
-    border-color: ${theme.accent};
+    border-color: ${(p) => p.theme.accent};
   }
 `;
 
 const Label = styled.label`
   display: block;
   margin-bottom: 4px;
-  color: ${theme.textMuted};
+  color: ${(p) => p.theme.textMuted};
   font-size: 13px;
 `;
 
@@ -121,29 +136,39 @@ const Row = styled.div`
 
 const Select = styled.select`
   width: 100%;
-  padding: 10px 12px;
-  background: ${theme.bg};
-  border: 1px solid ${theme.border};
-  border-radius: ${theme.radius};
-  color: ${theme.text};
-  font-size: 14px;
+  padding: 12px;
+  min-height: 48px;
+  margin-bottom: 12px;
+  background: ${(p) => p.theme.bg};
+  border: 1px solid ${(p) => p.theme.border};
+  border-radius: ${(p) => p.theme.radius};
+  color: ${(p) => p.theme.text};
+  font-size: 16px;
 `;
 
 const Buttons = styled.div`
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 20px;
+  @media (max-width: 480px) {
+    flex-direction: column;
+  }
 `;
 
 const BtnSecondary = styled.button`
-  padding: 10px 18px;
+  padding: 12px 18px;
+  min-height: 44px;
   background: transparent;
-  border: 1px solid ${theme.border};
-  color: ${theme.textMuted};
-  border-radius: ${theme.radius};
+  border: 1px solid ${(p) => p.theme.border};
+  color: ${(p) => p.theme.textMuted};
+  border-radius: ${(p) => p.theme.radius};
   font-size: 14px;
   &:hover {
-    color: ${theme.text};
+    color: ${(p) => p.theme.text};
+  }
+  @media (max-width: 480px) {
+    flex: 1;
   }
 `;
 
@@ -198,28 +223,30 @@ const AdminTasks = () => {
     <>
       <PageTitle>Задачи</PageTitle>
       <Btn onClick={() => setModal(true)}>+ Новая задача</Btn>
-      <Table>
-        <thead>
-          <tr>
-            <Th>Название</Th>
-            <Th>Исполнитель</Th>
-            <Th>Дата постановки</Th>
-            <Th>Срок</Th>
-            <Th>Отчётов</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {tasks.map((t) => (
-            <tr key={t.id}>
-              <Td>{t.title}</Td>
-              <Td>{t.assigneeName}</Td>
-              <Td>{formatDate(t.setDate)}</Td>
-              <Td>{formatDate(t.dueDate)}</Td>
-              <Td>{t.reportsCount || 0}</Td>
+      <TableWrap>
+        <Table>
+          <thead>
+            <tr>
+              <Th>Название</Th>
+              <Th>Исполнитель</Th>
+              <Th>Дата постановки</Th>
+              <Th>Срок</Th>
+              <Th>Отчётов</Th>
             </tr>
-          ))}
-        </tbody>
-      </Table>
+          </thead>
+          <tbody>
+            {tasks.map((t) => (
+              <tr key={t.id}>
+                <Td>{t.title}</Td>
+                <Td>{t.assigneeName}</Td>
+                <Td>{formatDate(t.setDate)}</Td>
+                <Td>{formatDate(t.dueDate)}</Td>
+                <Td>{t.reportsCount || 0}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </TableWrap>
 
       {modal && (
         <ModalOverlay onClick={() => setModal(false)}>
