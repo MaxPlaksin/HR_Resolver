@@ -1,417 +1,307 @@
-from flask import Flask, request, jsonify, send_file
-from flask_cors import CORS
-from flask_admin import Admin
-from flask_admin.contrib.sqla import ModelView
-from flask_login import LoginManager, login_required, current_user
-from flask_wtf.csrf import CSRFProtect
-from wtforms import PasswordField
-from wtforms.validators import Length
-from datetime import datetime
+"""
+AGB-HR-SYSTEM: система для сотрудников на испытательном сроке.
+Админ создаёт пользователей и задачи; пользователь сдаёт отчёты (текст + скриншоты + статус).
+"""
 import os
-import uuid
+from datetime import datetime
+from flask import Flask, request, jsonify, send_from_directory
+from flask_cors import CORS
+from flask_login import LoginManager, current_user, login_required
+from flask_wtf.csrf import CSRFProtect
 from werkzeug.utils import secure_filename
+from werkzeug.security import generate_password_hash
+
 from config import Config
-from models import db, Task, TaskFile, User
-from auth import auth_bp, admin_required, manager_or_admin_required, init_limiter
+from models import db, User, Task, WorkReport, ReportFile
+from auth import auth_bp, admin_required
 
 app = Flask(__name__)
 app.config.from_object(Config)
-
-# Initialize extensions
 db.init_app(app)
 CORS(app, supports_credentials=True, origins=app.config.get('CORS_ORIGINS', ['http://localhost:3000']))
-
-# Initialize CSRF Protection (exempt API endpoints)
 csrf = CSRFProtect(app)
-# Exempt API endpoints from CSRF (they use session-based auth)
 csrf.exempt(auth_bp)
 
-# Initialize Flask-Login
 login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = 'auth.login'
-login_manager.login_message = 'Пожалуйста, войдите в систему для доступа к этой странице.'
+login_manager.login_message = 'Войдите в систему.'
 login_manager.session_protection = 'strong'
 
-# Initialize Rate Limiter
-from flask_limiter import Limiter
-from flask_limiter.util import get_remote_address
-limiter = Limiter(
-    app=app,
-    key_func=get_remote_address,
-    default_limits=["200 per day", "50 per hour"],
-    storage_uri="memory://"
-)
 
 @login_manager.user_loader
 def load_user(user_id):
-    return User.query.get(int(user_id))
+    return db.session.get(User, int(user_id))
 
-# Register auth blueprint
+
+@login_manager.unauthorized_handler
+def unauthorized():
+    if request.path.startswith('/api/'):
+        return jsonify({'error': 'Требуется авторизация', 'requires_auth': True}), 401
+    from flask import redirect, url_for
+    return redirect(url_for('auth.login'))
+
+
 app.register_blueprint(auth_bp)
 
-# Apply rate limiting to login endpoint
-from functools import wraps
-if 'login' in auth_bp.view_functions:
-    original_login = auth_bp.view_functions['login']
-    @wraps(original_login)
-    @limiter.limit("5 per minute")
-    def rate_limited_login_wrapper(*args, **kwargs):
-        return original_login(*args, **kwargs)
-    auth_bp.view_functions['login'] = rate_limited_login_wrapper
+UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), 'uploads', 'reports')
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
 
-# Initialize Flask-Admin
-admin = Admin(app, name='Task Manager Admin', template_mode='bootstrap3')
 
-# Admin views with authentication
-class TaskAdminView(ModelView):
-    def is_accessible(self):
-        return current_user.is_authenticated and current_user.is_admin()
-    
-    def inaccessible_callback(self, name, **kwargs):
-        return jsonify({'error': 'Требуются права администратора'}), 403
-    
-    column_list = ['id', 'title', 'status', 'priority', 'progress', 'due_date', 'created_at', 'assignee', 'creator']
-    column_searchable_list = ['title', 'description']
-    column_filters = ['status', 'priority', 'progress', 'created_at']
-    form_columns = ['title', 'description', 'status', 'priority', 'progress', 'start_date', 'due_date', 
-                   'git_repository', 'server_ip', 'server_password', 'ssh_key', 'technical_spec',
-                   'estimated_hours', 'actual_hours', 'assignee_id', 'created_by']
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
-class TaskFileAdminView(ModelView):
-    def is_accessible(self):
-        return current_user.is_authenticated and current_user.is_admin()
-    
-    def inaccessible_callback(self, name, **kwargs):
-        return jsonify({'error': 'Требуются права администратора'}), 403
-    
-    column_list = ['id', 'original_filename', 'file_size', 'uploaded_at', 'task_id']
-    column_searchable_list = ['original_filename']
-    column_filters = ['uploaded_at', 'mime_type']
 
-class UserAdminView(ModelView):
-    def is_accessible(self):
-        return current_user.is_authenticated and current_user.is_admin()
-    
-    def inaccessible_callback(self, name, **kwargs):
-        return jsonify({'error': 'Требуются права администратора'}), 403
-    
-    column_list = ['id', 'username', 'email', 'role', 'full_name', 'is_active', 'created_at']
-    column_searchable_list = ['username', 'email', 'full_name']
-    column_filters = ['role', 'is_active', 'created_at']
-    form_columns = ['username', 'email', 'role', 'full_name', 'is_active']
-    form_extra_fields = {
-        'password': PasswordField('Пароль (минимум 8 символов, обязателен при создании)', validators=[Length(min=8)])
-    }
-    
-    def on_model_change(self, form, model, is_created):
-        """Обработка изменения модели - хеширование пароля"""
-        from werkzeug.security import generate_password_hash
-        # Если указан пароль в форме, хешируем его
-        if hasattr(form, 'password') and form.password.data:
-            model.password_hash = generate_password_hash(form.password.data)
-        elif is_created:
-            # При создании без пароля - ошибка
-            raise ValueError('Пароль обязателен при создании пользователя')
-    
-    def create_model(self, form):
-        """Создание модели с проверкой пароля"""
-        if not hasattr(form, 'password') or not form.password.data:
-            raise ValueError('Пароль обязателен при создании пользователя')
-        return super(UserAdminView, self).create_model(form)
+# ——— Пользователи (админ создаёт и просматривает) ———
+@app.route('/api/users', methods=['GET'])
+@login_required
+def list_users():
+    if not current_user.is_admin():
+        return jsonify({'error': 'Доступ только для администратора'}), 403
+    users = User.query.order_by(User.full_name).all()
+    return jsonify([u.to_dict() for u in users])
 
-admin.add_view(TaskAdminView(Task, db.session))
-admin.add_view(TaskFileAdminView(TaskFile, db.session))
-admin.add_view(UserAdminView(User, db.session))
 
+@app.route('/api/users', methods=['POST'])
+@admin_required
+def create_user():
+    data = request.get_json()
+    if not data or not all(k in data for k in ('username', 'email', 'password', 'fullName')):
+        return jsonify({'error': 'Нужны поля: username, email, password, fullName'}), 400
+    if User.query.filter_by(username=data['username']).first():
+        return jsonify({'error': 'Пользователь с таким логином уже есть'}), 400
+    if User.query.filter_by(email=data['email']).first():
+        return jsonify({'error': 'Пользователь с таким email уже есть'}), 400
+    if len(data['password']) < 8:
+        return jsonify({'error': 'Пароль не менее 8 символов'}), 400
+    user = User(
+        username=data['username'],
+        email=data['email'],
+        password_hash=generate_password_hash(data['password']),
+        full_name=data['fullName'],
+        role=data.get('role', 'user')
+    )
+    db.session.add(user)
+    db.session.commit()
+    return jsonify(user.to_dict()), 201
+
+
+@app.route('/api/users/<int:user_id>', methods=['PUT'])
+@admin_required
+def update_user(user_id):
+    user = User.query.get_or_404(user_id)
+    data = request.get_json()
+    if data.get('fullName'):
+        user.full_name = data['fullName']
+    if data.get('email'):
+        user.email = data['email']
+    if data.get('isActive') is not None:
+        user.is_active = bool(data['isActive'])
+    if data.get('password'):
+        if len(data['password']) >= 8:
+            user.password_hash = generate_password_hash(data['password'])
+    db.session.commit()
+    return jsonify(user.to_dict())
+
+
+@app.route('/api/users/<int:user_id>', methods=['DELETE'])
+@admin_required
+def delete_user(user_id):
+    user = User.query.get_or_404(user_id)
+    if user.id == current_user.id:
+        return jsonify({'error': 'Нельзя удалить себя'}), 400
+    db.session.delete(user)
+    db.session.commit()
+    return jsonify({'message': 'Пользователь удалён'}), 200
+
+
+# ——— Задачи (админ создаёт и назначает, пользователь видит свои) ———
 @app.route('/api/tasks', methods=['GET'])
-def get_tasks():
-    """Получение всех задач"""
-    try:
-        status = request.args.get('status', 'active')
-        tasks = Task.query.filter_by(status=status).order_by(Task.created_at.desc()).all()
-        return jsonify([task.to_dict() for task in tasks])
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+@login_required
+def list_tasks():
+    if current_user.is_admin():
+        tasks = Task.query.order_by(Task.created_at.desc()).all()
+    else:
+        tasks = Task.query.filter_by(assignee_id=current_user.id).order_by(Task.created_at.desc()).all()
+    return jsonify([t.to_dict() for t in tasks])
 
-@app.route('/api/tasks/<int:task_id>', methods=['GET'])
-def get_task(task_id):
-    """Получение конкретной задачи"""
-    try:
-        task = Task.query.get_or_404(task_id)
-        return jsonify(task.to_dict())
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
 
 @app.route('/api/tasks', methods=['POST'])
-@manager_or_admin_required
+@admin_required
 def create_task():
-    """Создание новой задачи (только для менеджеров и администраторов)"""
+    data = request.get_json()
+    if not data or not all(k in data for k in ('title', 'description', 'assigneeId', 'setDate', 'dueDate')):
+        return jsonify({'error': 'Нужны: title, description, assigneeId, setDate, dueDate'}), 400
     try:
-        data = request.get_json()
-        
-        # Проверяем, что пользователь авторизован
-        if not current_user.is_authenticated:
-            return jsonify({'error': 'Пользователь не авторизован'}), 401
-            
-        task = Task(
-            title=data.get('title'),
-            description=data.get('description'),
-            status=data.get('status', 'active'),
-            priority=data.get('priority', 'medium'),
-            progress=data.get('progress', 'not_started'),
-            start_date=datetime.fromisoformat(data.get('startDate').replace('Z', '+00:00')) if data.get('startDate') else None,
-            due_date=datetime.fromisoformat(data.get('dueDate').replace('Z', '+00:00')) if data.get('dueDate') else None,
-            git_repository=data.get('gitRepository'),
-            server_ip=data.get('serverIp'),
-            server_password=data.get('serverPassword'),
-            ssh_key=data.get('sshKey'),
-            technical_spec=data.get('technicalSpec'),
-            estimated_hours=float(data.get('estimatedHours')) if data.get('estimatedHours') and data.get('estimatedHours') != '' else None,
-            actual_hours=float(data.get('actualHours')) if data.get('actualHours') and data.get('actualHours') != '' else 0,
-            created_by=current_user.id,
-            assignee_id=data.get('assigneeId')
-        )
-        
-        db.session.add(task)
-        db.session.commit()
-        
-        return jsonify(task.to_dict()), 201
-    except Exception as e:
-        db.session.rollback()
-        print(f"Ошибка создания задачи: {e}")
-        return jsonify({'error': str(e)}), 500
+        set_date = datetime.fromisoformat(data['setDate'].replace('Z', '+00:00'))
+        due_date = datetime.fromisoformat(data['dueDate'].replace('Z', '+00:00'))
+    except (ValueError, TypeError):
+        return jsonify({'error': 'Неверный формат дат setDate/dueDate'}), 400
+    task = Task(
+        title=data['title'],
+        description=data['description'],
+        set_date=set_date,
+        due_date=due_date,
+        assignee_id=int(data['assigneeId']),
+        created_by=current_user.id
+    )
+    db.session.add(task)
+    db.session.commit()
+    return jsonify(task.to_dict()), 201
+
+
+@app.route('/api/tasks/<int:task_id>', methods=['GET'])
+@login_required
+def get_task(task_id):
+    task = Task.query.get_or_404(task_id)
+    if not current_user.is_admin() and task.assignee_id != current_user.id:
+        return jsonify({'error': 'Нет доступа'}), 403
+    return jsonify(task.to_dict())
+
 
 @app.route('/api/tasks/<int:task_id>', methods=['PUT'])
+@admin_required
 def update_task(task_id):
-    """Обновление задачи"""
-    try:
-        data = request.get_json()
-        task = Task.query.get_or_404(task_id)
-        
-        task.title = data.get('title', task.title)
-        task.description = data.get('description', task.description)
-        task.status = data.get('status', task.status)
-        task.priority = data.get('priority', task.priority)
-        task.progress = data.get('progress', task.progress)
-        
-        # Обработка дат с улучшенной обработкой ошибок
-        if data.get('startDate'):
-            try:
-                task.start_date = datetime.fromisoformat(data.get('startDate').replace('Z', '+00:00'))
-            except ValueError:
-                print(f"Ошибка парсинга startDate: {data.get('startDate')}")
-                task.start_date = task.start_date
-        
-        if data.get('dueDate'):
-            try:
-                task.due_date = datetime.fromisoformat(data.get('dueDate').replace('Z', '+00:00'))
-            except ValueError:
-                print(f"Ошибка парсинга dueDate: {data.get('dueDate')}")
-                task.due_date = task.due_date
-                
-        task.git_repository = data.get('gitRepository', task.git_repository)
-        task.server_ip = data.get('serverIp', task.server_ip)
-        task.server_password = data.get('serverPassword', task.server_password)
-        task.ssh_key = data.get('sshKey', task.ssh_key)
-        task.technical_spec = data.get('technicalSpec', task.technical_spec)
-        task.estimated_hours = float(data.get('estimatedHours')) if data.get('estimatedHours') and data.get('estimatedHours') != '' else task.estimated_hours
-        task.actual_hours = float(data.get('actualHours')) if data.get('actualHours') and data.get('actualHours') != '' else task.actual_hours
-        task.assignee_id = data.get('assigneeId', task.assignee_id)
-        task.updated_at = datetime.utcnow()
-        
-        db.session.commit()
-        
-        return jsonify(task.to_dict())
-    except Exception as e:
-        db.session.rollback()
-        print(f"Ошибка обновления задачи {task_id}: {e}")
-        return jsonify({'error': str(e)}), 500
+    task = Task.query.get_or_404(task_id)
+    data = request.get_json()
+    if data.get('title'):
+        task.title = data['title']
+    if data.get('description') is not None:
+        task.description = data['description']
+    if data.get('setDate'):
+        try:
+            task.set_date = datetime.fromisoformat(data['setDate'].replace('Z', '+00:00'))
+        except (ValueError, TypeError):
+            pass
+    if data.get('dueDate'):
+        try:
+            task.due_date = datetime.fromisoformat(data['dueDate'].replace('Z', '+00:00'))
+        except (ValueError, TypeError):
+            pass
+    if data.get('assigneeId') is not None:
+        task.assignee_id = int(data['assigneeId'])
+    task.updated_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify(task.to_dict())
+
 
 @app.route('/api/tasks/<int:task_id>', methods=['DELETE'])
+@admin_required
 def delete_task(task_id):
-    """Удаление задачи"""
-    try:
-        task = Task.query.get(task_id)
-        if not task:
-            return jsonify({'error': 'Task not found'}), 404
-            
-        # Удаляем связанные файлы
-        for file in task.files:
-            try:
-                import os
-                if os.path.exists(file.file_path):
-                    os.remove(file.file_path)
-            except Exception as e:
-                print(f"Ошибка удаления файла {file.file_path}: {e}")
-        
-        db.session.delete(task)
-        db.session.commit()
-        
-        return jsonify({'message': 'Task deleted successfully'})
-    except Exception as e:
-        db.session.rollback()
-        print(f"Ошибка удаления задачи {task_id}: {e}")
-        return jsonify({'error': str(e)}), 500
+    task = Task.query.get_or_404(task_id)
+    for report in task.reports:
+        for f in report.screenshots:
+            path = os.path.join(UPLOAD_FOLDER, f.file_path)
+            if os.path.exists(path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+    db.session.delete(task)
+    db.session.commit()
+    return jsonify({'message': 'Задача удалена'}), 200
 
-@app.route('/api/tasks/<int:task_id>/files', methods=['POST'])
+
+# ——— Отчёты о работе (пользователь отправляет, админ видит все) ———
+@app.route('/api/reports', methods=['GET'])
 @login_required
-def upload_file(task_id):
-    """Загрузка файла к задаче"""
-    try:
-        task = Task.query.get_or_404(task_id)
-        
-        if 'file' not in request.files:
-            return jsonify({'error': 'No file provided'}), 400
-            
-        file = request.files['file']
-        if file.filename == '':
-            return jsonify({'error': 'No file selected'}), 400
-            
-        if file:
-            # Создаем уникальное имя файла
-            filename = secure_filename(file.filename)
-            unique_filename = f"{uuid.uuid4()}_{filename}"
-            file_path = os.path.join('uploads', unique_filename)
-            
-            # Создаем директорию если не существует
-            os.makedirs('uploads', exist_ok=True)
-            
-            # Сохраняем файл
-            file.save(file_path)
-            
-            # Создаем запись в базе данных
-            task_file = TaskFile(
-                task_id=task_id,
-                filename=unique_filename,
-                original_filename=filename,
-                file_path=file_path,
-                file_size=os.path.getsize(file_path),
-                mime_type=file.content_type
-            )
-            
-            db.session.add(task_file)
-            db.session.commit()
-            
-            return jsonify(task_file.to_dict()), 201
-            
-    except Exception as e:
-        db.session.rollback()
-        print(f"Ошибка загрузки файла: {e}")
-        return jsonify({'error': str(e)}), 500
+def list_reports():
+    if current_user.is_admin():
+        reports = WorkReport.query.order_by(WorkReport.created_at.desc()).all()
+    else:
+        reports = WorkReport.query.filter_by(user_id=current_user.id).order_by(WorkReport.created_at.desc()).all()
+    return jsonify([r.to_dict() for r in reports])
 
-@app.route('/api/files/<int:file_id>', methods=['DELETE'])
+
+@app.route('/api/tasks/<int:task_id>/reports', methods=['GET'])
 @login_required
-def delete_file(file_id):
-    """Удаление файла"""
-    try:
-        file = TaskFile.query.get_or_404(file_id)
-        
-        # Удаляем файл с диска
-        if os.path.exists(file.file_path):
-            os.remove(file.file_path)
-            
-        # Удаляем запись из базы данных
-        db.session.delete(file)
-        db.session.commit()
-        
-        return jsonify({'message': 'File deleted successfully'})
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"Ошибка удаления файла: {e}")
-        return jsonify({'error': str(e)}), 500
+def list_task_reports(task_id):
+    task = Task.query.get_or_404(task_id)
+    if not current_user.is_admin() and task.assignee_id != current_user.id:
+        return jsonify({'error': 'Нет доступа'}), 403
+    reports = WorkReport.query.filter_by(task_id=task_id).order_by(WorkReport.created_at.desc()).all()
+    return jsonify([r.to_dict() for r in reports])
 
-@app.route('/api/files/<int:file_id>/download', methods=['GET'])
+
+@app.route('/api/tasks/<int:task_id>/reports', methods=['POST'])
 @login_required
-def download_file_duplicate(file_id):
-    """Скачивание файла"""
-    try:
-        file = TaskFile.query.get_or_404(file_id)
-        
-        if not os.path.exists(file.file_path):
-            return jsonify({'error': 'File not found'}), 404
-            
-        return send_file(file.file_path, as_attachment=True, download_name=file.original_filename)
-        
-    except Exception as e:
-        print(f"Ошибка скачивания файла: {e}")
-        return jsonify({'error': str(e)}), 500
-
-@app.route('/api/tasks/<int:task_id>/archive', methods=['POST'])
-def archive_task(task_id):
-    """Архивирование задачи"""
-    try:
-        task = Task.query.get_or_404(task_id)
-        task.status = 'archived'
-        task.updated_at = datetime.utcnow()
-        db.session.commit()
-        
-        return jsonify({'message': 'Task archived successfully'})
-    except Exception as e:
+def submit_report(task_id):
+    task = Task.query.get_or_404(task_id)
+    if task.assignee_id != current_user.id:
+        return jsonify({'error': 'Можно сдавать отчёт только по своей задаче'}), 403
+    report_text = request.form.get('reportText', '').strip()
+    comment = request.form.get('comment', '').strip()
+    status = request.form.get('status', 'in_progress')
+    if status not in ('completed', 'not_completed', 'in_progress'):
+        status = 'in_progress'
+    if not report_text:
+        return jsonify({'error': 'Опишите, что сделано'}), 400
+    files = request.files.getlist('screenshots')
+    if not files or not any(f.filename for f in files):
+        return jsonify({'error': 'Обязательно прикрепите хотя бы один скриншот'}), 400
+    report = WorkReport(
+        task_id=task_id,
+        user_id=current_user.id,
+        report_text=report_text,
+        comment=comment,
+        status=status
+    )
+    db.session.add(report)
+    db.session.flush()
+    saved = 0
+    for file in files:
+        if not file or not file.filename:
+            continue
+        if not allowed_file(file.filename):
+            continue
+        fn = secure_filename(file.filename)
+        unique = f"{report.id}_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}_{fn}"
+        path = os.path.join(UPLOAD_FOLDER, unique)
+        file.save(path)
+        rf = ReportFile(
+            work_report_id=report.id,
+            filename=unique,
+            original_filename=fn,
+            file_path=unique,
+            file_size=os.path.getsize(path),
+            mime_type=file.content_type or 'application/octet-stream'
+        )
+        db.session.add(rf)
+        saved += 1
+    if saved == 0:
         db.session.rollback()
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Нужен хотя бы один файл изображения (png, jpg, jpeg, gif, webp)'}), 400
+    db.session.commit()
+    return jsonify(report.to_dict()), 201
+
+
+@app.route('/api/reports/<int:report_id>', methods=['GET'])
+@login_required
+def get_report(report_id):
+    report = WorkReport.query.get_or_404(report_id)
+    if not current_user.is_admin() and report.user_id != current_user.id:
+        return jsonify({'error': 'Нет доступа'}), 403
+    return jsonify(report.to_dict())
+
+
+# ——— Раздача загруженных файлов отчётов ———
+@app.route('/api/uploads/reports/<path:filename>', methods=['GET'])
+@login_required
+def serve_report_file(filename):
+    safe = os.path.basename(filename)
+    path = os.path.join(UPLOAD_FOLDER, safe)
+    if not os.path.isfile(path):
+        return jsonify({'error': 'Файл не найден'}), 404
+    return send_from_directory(UPLOAD_FOLDER, safe)
+
 
 @app.route('/api/health', methods=['GET'])
-def health_check():
-    """Проверка состояния API"""
-    return jsonify({'status': 'healthy', 'timestamp': datetime.now().isoformat()})
+def health():
+    return jsonify({'status': 'ok', 'timestamp': datetime.utcnow().isoformat()})
 
-@app.route('/api/stats', methods=['GET'])
-@admin_required
-def get_stats():
-    """Получение статистики задач (только для администраторов)"""
-    try:
-        # Общее количество задач
-        total = Task.query.count()
-        
-        # Активные задачи
-        active = Task.query.filter_by(status='active').count()
-        
-        # Завершенные задачи
-        completed = Task.query.filter_by(status='completed').count()
-        
-        # Архивированные задачи
-        archived = Task.query.filter_by(status='archived').count()
-        
-        # Задачи по приоритету
-        priority_stats = {}
-        for priority in ['high', 'medium', 'low']:
-            count = Task.query.filter_by(status='active', priority=priority).count()
-            priority_stats[priority] = count
-        
-        return jsonify({
-            'total': total,
-            'active': active,
-            'completed': completed,
-            'archived': archived,
-            'priorityStats': priority_stats
-        })
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
-
-# File upload endpoints
-@app.route('/api/tasks/<int:task_id>/files', methods=['POST'])
-def upload_file_duplicate(task_id):
-    """Загрузка файла для задачи"""
-    pass  # Duplicate endpoint removed
-
-@app.route('/api/tasks/<int:task_id>/files', methods=['GET'])
-def get_task_files(task_id):
-    """Получение файлов задачи"""
-    try:
-        task = Task.query.get_or_404(task_id)
-        files = TaskFile.query.filter_by(task_id=task_id).all()
-        return jsonify([file.to_dict() for file in files])
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
-
-@app.route('/api/files/<int:file_id>', methods=['DELETE'])
-def delete_file_duplicate(file_id):
-    """Удаление файла"""
-    pass  # Duplicate endpoint removed
 
 if __name__ == '__main__':
     with app.app_context():
         db.create_all()
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    app.run(debug=True, host='0.0.0.0', port=int(os.environ.get('PORT', 5000)))

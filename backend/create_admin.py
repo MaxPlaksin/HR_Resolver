@@ -6,7 +6,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from app_refactored import app, db
+from app import app, db
 from models import User
 from werkzeug.security import generate_password_hash
 

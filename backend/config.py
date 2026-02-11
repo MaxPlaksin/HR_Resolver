@@ -6,7 +6,7 @@ load_dotenv()
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY') or 'dev-secret-key-change-in-production'
     SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL') or \
-        'postgresql://taskmanager:taskmanager123@localhost:5432/taskmanager'
+        'postgresql://agb_hr:agb_hr_secure@localhost:5432/agb_hr'
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     
     # Flask-Admin settings

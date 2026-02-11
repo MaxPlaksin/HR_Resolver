@@ -38,11 +38,11 @@ def admin_required(f):
     return decorated_function
 
 def manager_or_admin_required(f):
-    """Декоратор для проверки прав менеджера или администратора"""
+    """Декоратор для проверки прав администратора (для совместимости)"""
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        if not current_user.is_authenticated or (not current_user.is_manager() and not current_user.is_admin()):
-            return jsonify({'error': 'Требуются права менеджера или администратора'}), 403
+        if not current_user.is_authenticated or not current_user.is_admin():
+            return jsonify({'error': 'Требуются права администратора'}), 403
         return f(*args, **kwargs)
     return decorated_function
 
@@ -209,15 +209,18 @@ def register():
     if not data:
         return jsonify({'error': 'Request body is required'}), 400
     
-    if not all(k in data for k in ('username', 'email', 'password', 'full_name', 'role')):
-        return jsonify({'error': 'Необходимы все поля: username, email, password, full_name, role'}), 400
-    
+    if not all(k in data for k in ('username', 'email', 'password')):
+        return jsonify({'error': 'Необходимы поля: username, email, password'}), 400
+    full_name_raw = (data.get('full_name') or data.get('fullName') or '').strip()
+    if not full_name_raw:
+        return jsonify({'error': 'Укажите полное имя (fullName)'}), 400
+
     # Валидация и очистка входных данных
     username = sanitize_input(data.get('username', '').strip(), max_length=80)
     email = sanitize_input(data.get('email', '').strip(), max_length=120)
     password = data.get('password', '')
-    full_name = sanitize_input(data.get('full_name', '').strip(), max_length=120)
-    role = sanitize_input(data.get('role', '').strip(), max_length=20)
+    full_name = sanitize_input(full_name_raw, max_length=120)
+    role = sanitize_input(data.get('role', 'user').strip(), max_length=20)
     
     if not username or len(username) == 0:
         return jsonify({'error': 'Имя пользователя должно быть от 1 до 80 символов'}), 400
@@ -242,8 +245,8 @@ def register():
         return jsonify({'error': 'Полное имя должно быть от 1 до 120 символов'}), 400
     
     # Проверяем, что роль валидна
-    valid_roles = ['admin', 'manager', 'developer']
-    if data['role'] not in valid_roles:
+    valid_roles = ['admin', 'user']
+    if data.get('role', 'user') not in valid_roles:
         return jsonify({'error': f'Неверная роль. Допустимые роли: {", ".join(valid_roles)}'}), 400
     
     # Проверяем, что пользователь не существует
@@ -258,8 +261,8 @@ def register():
         username=data['username'],
         email=data['email'],
         password_hash=generate_password_hash(data['password']),
-        full_name=data['full_name'],
-        role=data['role']
+        full_name=full_name,
+        role=data.get('role', 'user')
     )
     
     db.session.add(user)
@@ -306,7 +309,7 @@ def update_user(user_id):
         user.full_name = data['full_name']
     
     if 'role' in data:
-        valid_roles = ['admin', 'manager', 'developer']
+        valid_roles = ['admin', 'user']
         if data['role'] not in valid_roles:
             return jsonify({'error': f'Неверная роль. Допустимые роли: {", ".join(valid_roles)}'}), 400
         user.role = data['role']
@@ -372,93 +375,6 @@ def reset_user_password(user_id):
     return jsonify({
         'message': 'Пароль успешно сброшен',
         'new_password': new_password
-    }), 200
-
-@auth_bp.route('/api/auth/notifications/send', methods=['POST'])
-@admin_required
-def send_notification():
-    """Отправка уведомлений пользователям (только для администраторов)"""
-    data = request.get_json()
-    
-    if not data:
-        return jsonify({'error': 'Необходимы данные для отправки уведомления'}), 400
-    
-    user_ids = data.get('user_ids', [])
-    role = data.get('role')  # Если указана роль, отправляем всем пользователям этой роли
-    title = data.get('title', 'Уведомление')
-    message = data.get('message', '')
-    notification_type = data.get('type', 'info')
-    
-    if not user_ids and not role:
-        return jsonify({'error': 'Необходимо указать user_ids или role'}), 400
-    
-    if not message:
-        return jsonify({'error': 'Сообщение обязательно'}), 400
-    
-    # Получаем список пользователей для отправки
-    users_to_notify = []
-    if role:
-        users_to_notify = User.query.filter_by(role=role, is_active=True).all()
-    else:
-        users_to_notify = User.query.filter(User.id.in_(user_ids), User.is_active == True).all()
-    
-    if not users_to_notify:
-        return jsonify({'error': 'Не найдено пользователей для отправки уведомления'}), 400
-    
-    # Отправляем уведомления через микросервис
-    try:
-        from services.notifications.client import NotificationClient
-        notification_client = NotificationClient()
-    except ImportError:
-        # Если микросервис недоступен, используем прямой вызов API
-        import requests
-        notifications_url = os.environ.get('NOTIFICATIONS_SERVICE_URL', 'http://localhost:5001')
-        notification_client = None
-    
-    sent_count = 0
-    failed_count = 0
-    
-    for user in users_to_notify:
-        try:
-            if notification_client:
-                success = notification_client.send_notification(
-                    user_id=user.id,
-                    title=title,
-                    message=message,
-                    notification_type=notification_type,
-                    data={'from_admin': True, 'admin_id': current_user.id}
-                )
-            else:
-                # Прямой вызов API уведомлений
-                import requests
-                notifications_url = os.environ.get('NOTIFICATIONS_SERVICE_URL', 'http://localhost:5001')
-                response = requests.post(
-                    f'{notifications_url}/api/v1/notifications',
-                    json={
-                        'user_id': user.id,
-                        'type': notification_type,
-                        'title': title,
-                        'message': message,
-                        'data': {'from_admin': True, 'admin_id': current_user.id}
-                    },
-                    timeout=5
-                )
-                success = response.status_code == 201
-            
-            if success:
-                sent_count += 1
-            else:
-                failed_count += 1
-        except Exception as e:
-            from utils.logger import logger
-            logger.error(f"Failed to send notification to user {user.id}: {e}")
-            failed_count += 1
-    
-    return jsonify({
-        'message': f'Уведомления отправлены: {sent_count} успешно, {failed_count} ошибок',
-        'sent_count': sent_count,
-        'failed_count': failed_count,
-        'total_users': len(users_to_notify)
     }), 200
 
 @auth_bp.route('/api/auth/change-password', methods=['POST'])

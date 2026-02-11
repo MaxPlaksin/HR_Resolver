@@ -1,29 +1,27 @@
 version: '3.8'
 
 services:
-  # PostgreSQL Database
   postgres:
     image: postgres:15-alpine
-    container_name: taskmanager_postgres
+    container_name: agb_hr_postgres
     environment:
-      POSTGRES_DB: taskmanager
-      POSTGRES_USER: taskmanager
-      POSTGRES_PASSWORD: taskmanager123
+      POSTGRES_DB: agb_hr
+      POSTGRES_USER: agb_hr
+      POSTGRES_PASSWORD: agb_hr_secure
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
       - "5435:5432"
     networks:
-      - taskmanager_network
+      - agb_hr_network
 
-  # Backend API
   backend:
     build:
-      context: .
-      dockerfile: Dockerfile.backend
-    container_name: taskmanager_backend
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: agb_hr_backend
     environment:
-      DATABASE_URL: postgresql://taskmanager:taskmanager123@postgres:5432/taskmanager
+      DATABASE_URL: postgresql://agb_hr:agb_hr_secure@postgres:5432/agb_hr
       SECRET_KEY: dev-secret-key-change-in-production
       FLASK_ENV: development
     volumes:
@@ -34,48 +32,26 @@ services:
     depends_on:
       - postgres
     networks:
-      - taskmanager_network
+      - agb_hr_network
     restart: unless-stopped
 
-  # Frontend React App
   frontend:
     build:
-      context: .
-      dockerfile: Dockerfile.frontend
-    container_name: taskmanager_frontend
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: agb_hr_frontend
     ports:
       - "3000:3000"
     depends_on:
       - backend
     networks:
-      - taskmanager_network
-    restart: unless-stopped
-
-  # AI Service
-  ai:
-    build:
-      context: .
-      dockerfile: Dockerfile.ai
-    container_name: taskmanager_ai
-    environment:
-      API_GATEWAY_URL: http://backend:5000
-      SECRET_KEY: dev-secret-key-change-in-production
-      PORT: 5003
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-    ports:
-      - "5003:5003"
-    depends_on:
-      - backend
-    networks:
-      - taskmanager_network
+      - agb_hr_network
     restart: unless-stopped
 
 volumes:
   postgres_data:
-    driver: local
   uploads_data:
-    driver: local
 
 networks:
-  taskmanager_network:
+  agb_hr_network:
     driver: bridge

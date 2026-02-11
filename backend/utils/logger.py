@@ -50,5 +50,5 @@ def setup_logger(name: str, log_file: str = None, level: int = logging.INFO) -> 
     return logger
 
 # Глобальный логгер
-logger = setup_logger('taskmanager')
+logger = setup_logger('agb_hr')
 

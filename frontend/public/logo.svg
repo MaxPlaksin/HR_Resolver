@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" fill="none">
+  <path d="M24 4 L44 24 L24 44 L4 24 Z" fill="none" stroke="#c45c26" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M24 4 L24 44 M4 24 L44 24" fill="none" stroke="#c45c26" stroke-width="1" opacity="0.7"/>
+  <text x="52" y="30" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#e8e8e8">;<0735>1C@</text>
+</svg>
