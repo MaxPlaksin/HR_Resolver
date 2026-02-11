@@ -16,6 +16,7 @@ node_modules/
 package-lock.json
 
 # Backend
+backend/venv/
 backend/__pycache__/
 backend/*.pyc
 backend/instance/
