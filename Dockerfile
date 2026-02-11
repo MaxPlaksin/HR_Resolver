@@ -20,8 +20,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ .
 RUN mkdir -p uploads uploads/reports
 
-# Копируем собранный фронт в каталог static (Flask будет раздавать его)
-COPY --from=frontend /app/build ./static
+# Копируем собранный фронт: index.html и static/js, static/css в один каталог static,
+# чтобы Flask по умолчанию отдавал /static/js/... из ./static/js/
+COPY --from=frontend /app/build/index.html ./static/
+COPY --from=frontend /app/build/static ./static/
+COPY --from=frontend /app/build/logo.png ./static/
+COPY --from=frontend /app/build/logo.svg ./static/
 
 ENV FLASK_SERVE_STATIC=1
 EXPOSE 5000
