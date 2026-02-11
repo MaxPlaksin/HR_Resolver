@@ -258,11 +258,15 @@ def get_task(task_id):
 
 
 @app.route('/api/tasks/<int:task_id>', methods=['PUT'])
-@admin_required
 @csrf.exempt
+@admin_required
 def update_task(task_id):
     task = Task.query.get_or_404(task_id)
     data = request.get_json()
+    if data is None:
+        return jsonify({'error': 'Требуется JSON в теле запроса'}), 400
+    data = data or {}
+    logger.info('update_task: task_id=%s, ключи=%s', task_id, list(data.keys()))
     if data.get('title'):
         task.title = data['title']
     if data.get('description') is not None:
@@ -280,12 +284,22 @@ def update_task(task_id):
     if data.get('assigneeId') is not None:
         task.assignee_id = int(data['assigneeId'])
     if 'adminRating' in data:
-        r = data['adminRating']
-        task.admin_rating = int(r) if r in (1, 2, 3) else None
+        r = data.get('adminRating')
+        try:
+            task.admin_rating = int(r) if r in (1, 2, 3) else None
+        except (TypeError, ValueError):
+            task.admin_rating = None
+        logger.info('update_task: установлен admin_rating=%s', task.admin_rating)
     if 'adminComment' in data:
-        task.admin_comment = (data['adminComment'] or '').strip() or None
+        task.admin_comment = (data.get('adminComment') or '').strip() or None
+        logger.info('update_task: установлен admin_comment (длина=%s)', len(task.admin_comment or ''))
     task.updated_at = datetime.utcnow()
-    db.session.commit()
+    try:
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        logger.exception('update_task: ошибка commit: %s', e)
+        return jsonify({'error': 'Ошибка сохранения в БД'}), 500
     return jsonify(task.to_dict())
 
 
@@ -312,9 +326,15 @@ def delete_task(task_id):
 @login_required
 def list_reports():
     if current_user.is_admin():
-        reports = WorkReport.query.order_by(WorkReport.created_at.desc()).all()
+        archived_param = request.args.get('archived')
+        q = WorkReport.query
+        if archived_param == '1':
+            q = q.filter_by(archived=True)
+        elif archived_param == '0':
+            q = q.filter_by(archived=False)
+        reports = q.order_by(WorkReport.created_at.desc()).all()
     else:
-        reports = WorkReport.query.filter_by(user_id=current_user.id).order_by(WorkReport.created_at.desc()).all()
+        reports = WorkReport.query.filter_by(user_id=current_user.id, archived=False).order_by(WorkReport.created_at.desc()).all()
     return jsonify([r.to_dict() for r in reports])
 
 
@@ -388,6 +408,39 @@ def get_report(report_id):
     if not current_user.is_admin() and report.user_id != current_user.id:
         return jsonify({'error': 'Нет доступа'}), 403
     return jsonify(report.to_dict())
+
+
+@app.route('/api/reports/<int:report_id>', methods=['PATCH'])
+@login_required
+@admin_required
+@csrf.exempt
+def update_report(report_id):
+    """Архивировать или вернуть отчёт из архива (только админ)."""
+    report = WorkReport.query.get_or_404(report_id)
+    data = request.get_json() or {}
+    if 'archived' in data:
+        report.archived = bool(data['archived'])
+    db.session.commit()
+    return jsonify(report.to_dict())
+
+
+@app.route('/api/reports/<int:report_id>', methods=['DELETE'])
+@login_required
+@admin_required
+@csrf.exempt
+def delete_report(report_id):
+    """Удалить отчёт и файлы скриншотов (только админ)."""
+    report = WorkReport.query.get_or_404(report_id)
+    for f in report.screenshots:
+        path = os.path.join(UPLOAD_FOLDER, f.file_path)
+        if os.path.isfile(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    db.session.delete(report)
+    db.session.commit()
+    return jsonify({'message': 'Отчёт удалён'}), 200
 
 
 @app.route('/api/reports/<int:report_id>/export', methods=['GET'])
@@ -470,7 +523,20 @@ def health():
     return jsonify({'status': 'ok', 'timestamp': datetime.utcnow().isoformat()})
 
 
+# ——— Раздача фронта (один контейнер: Flask отдаёт статику и SPA)
+STATIC_DIR = os.path.join(os.path.dirname(__file__), 'static')
+if os.environ.get('FLASK_SERVE_STATIC') and os.path.isdir(STATIC_DIR) and os.path.isfile(os.path.join(STATIC_DIR, 'index.html')):
+    @app.route('/', defaults={'path': ''})
+    @app.route('/<path:path>')
+    def serve_frontend(path):
+        file_path = os.path.join(STATIC_DIR, path)
+        if path and os.path.isfile(file_path):
+            return send_from_directory(STATIC_DIR, path)
+        return send_from_directory(STATIC_DIR, 'index.html')
+
+
 if __name__ == '__main__':
     with app.app_context():
         db.create_all()
-    app.run(debug=True, host='0.0.0.0', port=int(os.environ.get('PORT', 5000)))
+    # По умолчанию 5001 — совпадает с proxy фронта при локальной разработке; в Docker задают PORT=5000
+    app.run(debug=True, host='0.0.0.0', port=int(os.environ.get('PORT', 5001)))

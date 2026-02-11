@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { useTheme } from '../ThemeContext';
 import ReportForm from './ReportForm';
+import { apiUrl } from '../utils/api';
 
 const PageTitle = styled.h2`
   color: ${(p) => p.theme.text};
@@ -67,15 +68,39 @@ const Btn = styled.button`
 
 const formatDate = (s) => s ? new Date(s).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 
+const SectionTitle = styled.h3`
+  color: ${(p) => p.theme.text};
+  font-size: 16px;
+  font-weight: 600;
+  margin: 24px 0 12px;
+  &:first-of-type {
+    margin-top: 0;
+  }
+`;
+
+const ReportCard = styled.div`
+  background: ${(p) => p.theme.bgCard};
+  border: 1px solid ${(p) => p.theme.border};
+  border-radius: ${(p) => p.theme.radius};
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  font-size: 14px;
+`;
+
 const UserTasks = () => {
   const { theme } = useTheme();
   const [tasks, setTasks] = useState([]);
+  const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [reportTaskId, setReportTaskId] = useState(null);
 
   const load = async () => {
-    const res = await fetch('/api/tasks', { credentials: 'include' });
-    if (res.ok) setTasks(await res.json());
+    const [tasksRes, reportsRes] = await Promise.all([
+      fetch(apiUrl('/api/tasks'), { credentials: 'include' }),
+      fetch(apiUrl('/api/reports'), { credentials: 'include' }),
+    ]);
+    if (tasksRes.ok) setTasks(await tasksRes.json());
+    if (reportsRes.ok) setReports(await reportsRes.json());
     setLoading(false);
   };
 
@@ -102,6 +127,26 @@ const UserTasks = () => {
           <Btn type="button" onClick={() => setReportTaskId(t.id)}>Сдать отчёт</Btn>
         </Card>
       ))}
+
+      {reports.length > 0 && (
+        <>
+          <SectionTitle>Мои отчёты</SectionTitle>
+          <p style={{ color: theme?.textMuted, fontSize: 14, marginBottom: 12 }}>Отправленные вами отчёты по задачам.</p>
+          {reports.map((r) => (
+            <ReportCard key={r.id}>
+              <strong>{r.taskTitle}</strong>
+              <div style={{ marginTop: 4, color: theme?.textMuted, fontSize: 13 }}>
+                {formatDate(r.createdAt)} · {r.statusLabel}
+              </div>
+              {r.reportText && (
+                <div style={{ marginTop: 8, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                  {r.reportText.length > 200 ? r.reportText.slice(0, 200) + '…' : r.reportText}
+                </div>
+              )}
+            </ReportCard>
+          ))}
+        </>
+      )}
 
       {reportTaskId && (
         <ReportForm

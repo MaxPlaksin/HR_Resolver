@@ -2,6 +2,7 @@ import React from 'react';
 import styled from 'styled-components';
 import { FiSun, FiMoon } from 'react-icons/fi';
 import { useTheme } from '../ThemeContext';
+import { apiUrl } from '../utils/api';
 
 const Header = styled.header`
   background: ${(p) => p.theme.bgCard};
@@ -105,7 +106,7 @@ const Layout = ({ user, onLogout, children }) => {
   const { isDark, toggleTheme, theme } = useTheme();
 
   const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+    await fetch(apiUrl('/api/auth/logout'), { method: 'POST', credentials: 'include' });
     onLogout();
   };
 

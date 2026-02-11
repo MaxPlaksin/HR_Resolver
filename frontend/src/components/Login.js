@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { FiLogIn, FiSun, FiMoon } from 'react-icons/fi';
 import { useTheme } from '../ThemeContext';
 import { log } from '../utils/logger';
+import { apiUrl } from '../utils/api';
 
 const LoginContainer = styled.div`
   position: relative;
@@ -147,7 +148,7 @@ const Login = ({ onLogin }) => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -163,7 +164,7 @@ const Login = ({ onLogin }) => {
       }
     } catch (err) {
       log.error('login: исключение', err.message || err);
-      setError('Ошибка соединения с сервером');
+      setError('Ошибка соединения с сервером. Проверьте, что backend запущен (например: docker compose up -d backend или python app.py на порту 5001).');
     } finally {
       setLoading(false);
     }

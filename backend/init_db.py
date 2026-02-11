@@ -27,6 +27,12 @@ def init_db():
             print("✅ Добавлена колонка users.probation_passed")
         except Exception:
             db.session.rollback()
+        try:
+            db.session.execute(text('ALTER TABLE work_reports ADD COLUMN archived BOOLEAN DEFAULT FALSE'))
+            db.session.commit()
+            print("✅ Добавлена колонка work_reports.archived")
+        except Exception:
+            db.session.rollback()
         print("✅ Таблицы созданы (PostgreSQL). Для создания администратора: python create_admin.py")
 
 if __name__ == '__main__':

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import styled from 'styled-components';
+import { apiUrl } from '../utils/api';
 
 const ModalOverlay = styled.div`
   position: fixed;
@@ -146,8 +147,41 @@ const ReportForm = ({ taskId, onClose, onSubmitted }) => {
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
-  const handleSubmit = async (e) => {
+  const doSubmit = async () => {
+    setError('');
+    setLoading(true);
+    const formData = new FormData();
+    formData.append('reportText', reportText);
+    formData.append('comment', comment);
+    formData.append('status', status);
+    files.forEach((f) => formData.append('screenshots', f));
+    try {
+      const res = await fetch(apiUrl(`/api/tasks/${taskId}/reports`), {
+        method: 'POST',
+        credentials: 'include',
+        body: formData,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setSuccess(true);
+        setTimeout(() => {
+          onSubmitted();
+        }, 1500);
+      } else {
+        setError(data.error || 'Ошибка отправки');
+      }
+    } catch {
+      setError('Ошибка соединения');
+    } finally {
+      setLoading(false);
+      setConfirming(false);
+    }
+  };
+
+  const handleSubmit = (e) => {
     e.preventDefault();
     setError('');
     if (!reportText.trim()) {
@@ -158,30 +192,37 @@ const ReportForm = ({ taskId, onClose, onSubmitted }) => {
       setError('Прикрепите хотя бы один скриншот (png, jpg, jpeg, gif, webp)');
       return;
     }
-    setLoading(true);
-    const formData = new FormData();
-    formData.append('reportText', reportText);
-    formData.append('comment', comment);
-    formData.append('status', status);
-    files.forEach((f) => formData.append('screenshots', f));
-    try {
-      const res = await fetch(`/api/tasks/${taskId}/reports`, {
-        method: 'POST',
-        credentials: 'include',
-        body: formData,
-      });
-      const data = await res.json();
-      if (res.ok) {
-        onSubmitted();
-      } else {
-        setError(data.error || 'Ошибка отправки');
-      }
-    } catch {
-      setError('Ошибка соединения');
-    } finally {
-      setLoading(false);
-    }
+    setConfirming(true);
   };
+
+  if (success) {
+    return (
+      <ModalOverlay onClick={onClose}>
+        <Modal onClick={(e) => e.stopPropagation()}>
+          <ModalTitle>Отчёт о работе</ModalTitle>
+          <div style={{ padding: '20px 0', color: 'var(--success, #22c55e)', fontSize: 18, fontWeight: 500 }}>
+            Отчёт отправлен.
+          </div>
+          <p style={{ color: 'var(--textMuted)', fontSize: 14 }}>Окно закроется через момент. Вы можете посмотреть свои отчёты ниже в разделе «Мои отчёты».</p>
+        </Modal>
+      </ModalOverlay>
+    );
+  }
+
+  if (confirming) {
+    return (
+      <ModalOverlay onClick={() => setConfirming(false)}>
+        <Modal onClick={(e) => e.stopPropagation()}>
+          <ModalTitle>Подтверждение</ModalTitle>
+          <p style={{ marginBottom: 20, color: 'var(--text)' }}>Отправить отчёт? После отправки вы сможете увидеть его в разделе «Мои отчёты».</p>
+          <Buttons>
+            <Btn type="button" onClick={doSubmit} disabled={loading}>{loading ? 'Отправка...' : 'Подтвердить'}</Btn>
+            <BtnSecondary type="button" onClick={() => setConfirming(false)} disabled={loading}>Отмена</BtnSecondary>
+          </Buttons>
+        </Modal>
+      </ModalOverlay>
+    );
+  }
 
   return (
     <ModalOverlay onClick={onClose}>

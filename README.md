@@ -20,64 +20,59 @@
 ```
 AGB-HR-SYSTEM/
 ├── backend/          # Flask API
-│   ├── app.py        # Точка входа, маршруты
-│   ├── auth.py       # Авторизация
-│   ├── models.py     # Модели БД
-│   ├── config.py
-│   ├── requirements.txt
-│   ├── Dockerfile
-│   └── utils/
 ├── frontend/         # React SPA
-│   ├── public/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── App.js
-│   │   ├── theme.js
-│   │   └── index.js
-│   ├── package.json
-│   ├── Dockerfile
-│   └── README.md
+├── Dockerfile        # Один образ: сборка фронта + бэкенд, Flask раздаёт статику и API
 ├── docker-compose.yml
 └── README.md
 ```
 
 ## Запуск
 
-### Разработка (быстрое применение изменений)
+### Вариант А — разработка (npm start)
 
-Бэкенд и БД в Docker, фронтенд локально — правки в коде подхватываются без пересборки.
+БД в Docker, бэкенд и фронт локально. Переменные окружения для фронта **не нужны** — запросы идут через proxy на `localhost:5001`.
 
-1. Запустить только бэкенд и БД:
-   ```bash
-   docker compose up -d postgres backend
-   ```
-2. В отдельном терминале — фронтенд:
-   ```bash
-   cd frontend && npm start
-   ```
-3. Открыть http://localhost:3000 (логин: **admin** / **agb-admin**).
+**Шаг 1.** Поднять только БД:
 
-API запросы с фронта идут на http://localhost:5001 через proxy в `package.json`.
+```bash
+docker compose up -d postgres
+```
 
-### Docker (полный стек, для деплоя на сервер)
+**Шаг 2.** Бэкенд локально (в одном терминале):
+
+```bash
+cd backend && pip install -r requirements.txt && export DATABASE_URL=postgresql://agb_hr_system:agbhr_system_secure@localhost:5436/agb_hr_system && python app.py
+```
+
+**Шаг 3.** Фронт (в другом терминале):
+
+```bash
+cd frontend && npm install && npm start
+```
+
+**Шаг 4.** В браузере: http://localhost:3001, войти **admin** / **agb-admin**.
+
+### Docker — один образ (фронт + бэкенд в одном контейнере)
+
+Сборка и запуск всего из **одного Dockerfile** в корне:
 
 ```bash
 docker compose up --build -d
 ```
 
-- Фронтенд: http://localhost:3080  
-- API: через тот же хост (прокси в nginx).
+- **Приложение:** http://localhost:5001 (интерфейс и API в одном контейнере).
+- Сервисы: **postgres** и **app**.
 
-### Первый запуск (создание таблиц и админа)
+### Первый запуск (таблицы и админ)
 
-После первого запуска БД и бэкенда:
+После первого запуска (Docker):
 
 ```bash
-docker compose exec backend python init_db.py
-docker compose exec backend python create_admin.py
+docker compose exec app python init_db.py
+docker compose exec app python create_admin.py
 ```
 
-Логин администратора: **admin** / **agb-admin**.
+Логин: **admin** / **agb-admin**.
 
 ## Важно
 

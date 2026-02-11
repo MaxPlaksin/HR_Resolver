@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
+import { apiUrl } from '../utils/api';
 
 const PageTitle = styled.h2`
   color: ${(p) => p.theme.text};
@@ -182,11 +183,11 @@ const AdminTasks = () => {
   const [form, setForm] = useState({ title: '', description: '', assigneeId: '', setDate: '', dueDate: '' });
 
   const loadTasks = async () => {
-    const res = await fetch('/api/tasks', { credentials: 'include' });
+    const res = await fetch(apiUrl('/api/tasks'), { credentials: 'include' });
     if (res.ok) setTasks(await res.json());
   };
   const loadUsers = async () => {
-    const res = await fetch('/api/users', { credentials: 'include' });
+    const res = await fetch(apiUrl('/api/users'), { credentials: 'include' });
     if (res.ok) setUsers(await res.json());
   };
 
@@ -204,7 +205,7 @@ const AdminTasks = () => {
     if (!assigneeId) return;
     const setDate = form.setDate ? new Date(form.setDate).toISOString() : new Date().toISOString();
     const dueDate = form.dueDate ? new Date(form.dueDate).toISOString() : new Date().toISOString();
-    const res = await fetch('/api/tasks', {
+    const res = await fetch(apiUrl('/api/tasks'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',

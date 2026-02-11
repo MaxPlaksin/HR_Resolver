@@ -7,6 +7,7 @@ import AdminTasks from './components/AdminTasks';
 import AdminReports from './components/AdminReports';
 import AdminCandidates from './components/AdminCandidates';
 import UserTasks from './components/UserTasks';
+import { apiUrl } from './utils/api';
 const AppWrap = styled.div`
   display: flex;
   flex-direction: column;
@@ -80,7 +81,7 @@ function App() {
 
   const checkAuth = async () => {
     try {
-      const res = await fetch('/api/auth/me', { credentials: 'include' });
+      const res = await fetch(apiUrl('/api/auth/me'), { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
         setUser(data.user);

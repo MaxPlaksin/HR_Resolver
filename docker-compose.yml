@@ -1,4 +1,4 @@
-# AGB-HR-SYSTEM — своя БД и ресурсы, не пересекаются с другими проектами
+# AGB-HR-SYSTEM — один Dockerfile: фронт + бэкенд в одном образе
 services:
   postgres:
     image: postgres:15-alpine
@@ -19,36 +19,23 @@ services:
       timeout: 5s
       retries: 5
 
-  backend:
+  app:
     build:
-      context: ./backend
+      context: .
       dockerfile: Dockerfile
-    container_name: agb_hr_system_backend
+    container_name: agb_hr_system_app
     environment:
       DATABASE_URL: postgresql://agb_hr_system:agbhr_system_secure@postgres:5432/agb_hr_system
       SECRET_KEY: dev-secret-key-change-in-production
-      FLASK_ENV: development
+      FLASK_ENV: production
+      PORT: "5000"
     volumes:
-      - ./backend:/app
       - agb_hr_system_uploads:/app/uploads
     ports:
       - "5001:5000"
     depends_on:
       postgres:
         condition: service_healthy
-    networks:
-      - agb_hr_system_network
-    restart: unless-stopped
-
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: agb_hr_system_frontend
-    ports:
-      - "3080:3000"
-    depends_on:
-      - backend
     networks:
       - agb_hr_system_network
     restart: unless-stopped

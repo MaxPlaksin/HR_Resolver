@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import styled from 'styled-components';
 import { useTheme } from '../ThemeContext';
 import { log } from '../utils/logger';
+import { apiUrl } from '../utils/api';
 import { FiTrash2, FiRotateCcw } from 'react-icons/fi';
 
 const PageTitle = styled.h2`
@@ -270,8 +271,8 @@ const AdminUsers = () => {
 
   const load = async () => {
     const [resActive, resTrash] = await Promise.all([
-      fetch('/api/users', { credentials: 'include' }),
-      fetch('/api/users?deleted=1', { credentials: 'include' }),
+      fetch(apiUrl('/api/users'), { credentials: 'include' }),
+      fetch(apiUrl('/api/users?deleted=1'), { credentials: 'include' }),
     ]);
     if (resActive.ok) setUsers(await resActive.json());
     if (resTrash.ok) setTrash(await resTrash.json());
@@ -316,7 +317,7 @@ const AdminUsers = () => {
     if (emailTrimmed) payload.email = emailTrimmed;
     log.info('createUser: отправка', { ...payload, password: '***' });
     try {
-      const res = await fetch('/api/users', {
+      const res = await fetch(apiUrl('/api/users'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -352,7 +353,7 @@ const AdminUsers = () => {
     if (form.role === 'user') payload.probationPassed = form.probationPassed;
     if (form.password) payload.password = form.password;
     try {
-      const res = await fetch(`/api/users/${editId}`, {
+      const res = await fetch(apiUrl(`/api/users/${editId}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -373,12 +374,12 @@ const AdminUsers = () => {
 
   const handleDelete = async (id) => {
     if (!window.confirm('Переместить пользователя в корзину? Его можно будет восстановить.')) return;
-    const res = await fetch(`/api/users/${id}`, { method: 'DELETE', credentials: 'include' });
+    const res = await fetch(apiUrl(`/api/users/${id}`), { method: 'DELETE', credentials: 'include' });
     if (res.ok) load();
   };
 
   const handleRestore = async (id) => {
-    const res = await fetch(`/api/users/${id}`, {
+    const res = await fetch(apiUrl(`/api/users/${id}`), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',

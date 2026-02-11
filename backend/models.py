@@ -101,6 +101,7 @@ class WorkReport(db.Model):
     status = db.Column(db.String(20), nullable=False)  # completed | not_completed | in_progress
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    archived = db.Column(db.Boolean, default=False)
 
     screenshots = db.relationship('ReportFile', backref='work_report', lazy=True, cascade='all, delete-orphan')
 
@@ -117,6 +118,7 @@ class WorkReport(db.Model):
             'statusLabel': {'completed': 'Выполнил', 'not_completed': 'Не выполнил', 'in_progress': 'В процессе'}.get(self.status, self.status),
             'createdAt': self.created_at.isoformat(),
             'updatedAt': self.updated_at.isoformat(),
+            'archived': self.archived,
             'screenshots': [f.to_dict() for f in self.screenshots],
             'adminRating': self.task.admin_rating if self.task else None,
             'adminComment': (self.task.admin_comment or '') if self.task else '',

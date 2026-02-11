@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { useTheme } from '../ThemeContext';
+import { apiUrl } from '../utils/api';
 
 const PageTitle = styled.h2`
   color: ${(p) => p.theme.text};
@@ -24,7 +25,7 @@ const TableWrap = styled.div`
 
 const Table = styled.table`
   width: 100%;
-  min-width: 400px;
+  min-width: 520px;
   border-collapse: collapse;
   background: ${(p) => p.theme.bgCard};
 `;
@@ -81,14 +82,58 @@ const BtnProbation = styled.button`
   }
 `;
 
+const BtnDelete = styled.button`
+  padding: 6px 12px;
+  min-height: 44px;
+  font-size: 13px;
+  border-radius: ${(p) => p.theme.radius};
+  cursor: pointer;
+  border: 1px solid ${(p) => p.theme.danger};
+  background: transparent;
+  color: ${(p) => p.theme.danger};
+  white-space: nowrap;
+  margin-left: 8px;
+  &:hover {
+    background: ${(p) => p.theme.danger};
+    color: white;
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+  @media (max-width: 768px) {
+    margin-left: 0;
+    margin-top: 4px;
+  }
+`;
+
+const CellActions = styled.td`
+  padding: 12px 16px;
+  border-top: 1px solid ${(p) => p.theme.border};
+  color: ${(p) => p.theme.text};
+  font-size: 14px;
+  vertical-align: middle;
+  & > * + * {
+    margin-left: 8px;
+  }
+  @media (max-width: 768px) {
+    & > * {
+      display: block;
+      margin-left: 0 !important;
+      margin-top: 4px;
+    }
+  }
+`;
+
 const AdminCandidates = () => {
   const { theme } = useTheme();
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
 
   const load = async () => {
-    const res = await fetch('/api/users/candidates', { credentials: 'include' });
+    const res = await fetch(apiUrl('/api/users/candidates'), { credentials: 'include' });
     if (res.ok) setList(await res.json());
     setLoading(false);
   };
@@ -100,7 +145,7 @@ const AdminCandidates = () => {
   const setProbationPassed = async (userId, passed) => {
     setUpdatingId(userId);
     try {
-      const res = await fetch(`/api/users/${userId}`, {
+      const res = await fetch(apiUrl(`/api/users/${userId}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -109,6 +154,20 @@ const AdminCandidates = () => {
       if (res.ok) load();
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleDelete = async (userId, fullName) => {
+    if (!window.confirm(`Удалить пользователя «${fullName}»? Он будет перемещён в корзину. Восстановить можно в разделе «Пользователи».`)) return;
+    setDeletingId(userId);
+    try {
+      const res = await fetch(apiUrl(`/api/users/${userId}`), {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (res.ok) load();
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -134,6 +193,7 @@ const AdminCandidates = () => {
                 <Th>Оценённых</Th>
                 <Th>Всего</Th>
                 <Th>Испытательный срок</Th>
+                <Th>Действия</Th>
               </tr>
             </thead>
             <tbody>
@@ -169,6 +229,15 @@ const AdminCandidates = () => {
                       </BtnProbation>
                     )}
                   </Td>
+                  <CellActions>
+                    <BtnDelete
+                      type="button"
+                      disabled={deletingId === u.userId}
+                      onClick={() => handleDelete(u.userId, u.fullName)}
+                    >
+                      {deletingId === u.userId ? '...' : 'Удалить'}
+                    </BtnDelete>
+                  </CellActions>
                 </tr>
               ))}
             </tbody>
