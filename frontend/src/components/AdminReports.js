@@ -329,11 +329,13 @@ const AdminReports = () => {
 
   const [saveError, setSaveError] = useState(null);
   const [saveErrorTaskId, setSaveErrorTaskId] = useState(null);
+  const [saveSuccessTaskId, setSaveSuccessTaskId] = useState(null);
 
   const saveTaskReview = async (taskId, adminRating, adminComment) => {
     setSavingTaskId(taskId);
     setSaveError(null);
     setSaveErrorTaskId(null);
+    setSaveSuccessTaskId(null);
     try {
       const rating = adminRating === undefined || adminRating === null ? null : Number(adminRating);
       const comment = adminComment == null ? '' : String(adminComment);
@@ -353,6 +355,8 @@ const AdminReports = () => {
       }
       await loadReports(showArchived);
       setCommentDraft((prev) => ({ ...prev, [taskId]: undefined }));
+      setSaveSuccessTaskId(taskId);
+      setTimeout(() => setSaveSuccessTaskId((id) => (id === taskId ? null : id)), 4000);
     } catch (e) {
       setSaveError('Ошибка соединения с сервером');
       setSaveErrorTaskId(taskId);
@@ -500,6 +504,9 @@ const AdminReports = () => {
                 </BtnSaveReview>
                 {saveErrorTaskId === r.taskId && saveError && (
                   <div style={{ marginTop: 8, fontSize: 13, color: theme?.danger || '#ef4444' }}>{saveError}</div>
+                )}
+                {saveSuccessTaskId === r.taskId && (
+                  <div style={{ marginTop: 8, fontSize: 13, color: theme?.success || '#22c55e', fontWeight: 500 }}>Оценка выставлена</div>
                 )}
               </ReviewBlock>
               <BtnExport

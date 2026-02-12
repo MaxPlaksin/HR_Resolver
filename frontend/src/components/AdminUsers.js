@@ -258,7 +258,7 @@ const Error = styled.div`
   margin-bottom: 8px;
 `;
 
-const AdminUsers = () => {
+const AdminUsers = ({ showOnlyTrash = false }) => {
   const { theme } = useTheme();
   const [users, setUsers] = useState([]);
   const [trash, setTrash] = useState([]);
@@ -270,6 +270,12 @@ const AdminUsers = () => {
   const [error, setError] = useState('');
 
   const load = async () => {
+    if (showOnlyTrash) {
+      const resTrash = await fetch(apiUrl('/api/users?deleted=1'), { credentials: 'include' });
+      if (resTrash.ok) setTrash(await resTrash.json());
+      setLoading(false);
+      return;
+    }
     const [resActive, resTrash] = await Promise.all([
       fetch(apiUrl('/api/users'), { credentials: 'include' }),
       fetch(apiUrl('/api/users?deleted=1'), { credentials: 'include' }),
@@ -406,6 +412,42 @@ const AdminUsers = () => {
 
   if (loading) return <PageTitle>Загрузка...</PageTitle>;
 
+  if (showOnlyTrash) {
+    return (
+      <>
+        <PageTitle>Корзина</PageTitle>
+        {trash.length === 0 ? (
+          <p style={{ color: theme?.textMuted }}>В корзине никого нет.</p>
+        ) : (
+          <TableWrap>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Имя</Th>
+                  <Th>Логин</Th>
+                  <Th>Email</Th>
+                  <Th>Действия</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {trash.map((u) => (
+                  <tr key={u.id} style={{ opacity: 0.85 }}>
+                    <Td>{u.fullName}{u.role === 'user' && u.probationPassed && <ProbationBadge>Прошёл</ProbationBadge>}</Td>
+                    <Td>{u.username}</Td>
+                    <Td>{u.email || '—'}</Td>
+                    <Td>
+                      <BtnRestore type="button" onClick={() => handleRestore(u.id)}><FiRotateCcw size={14} /> Восстановить</BtnRestore>
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </TableWrap>
+        )}
+      </>
+    );
+  }
+
   const isEdit = editId != null;
 
   return (
@@ -474,36 +516,6 @@ const AdminUsers = () => {
           </tbody>
         </Table>
       </TableWrap>
-
-      {false && trash.length > 0 && (
-        <>
-          <SectionTitle>Корзина</SectionTitle>
-          <TableWrap>
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Имя</Th>
-                  <Th>Логин</Th>
-                  <Th>Email</Th>
-                  <Th>Действия</Th>
-                </tr>
-              </thead>
-              <tbody>
-              {trash.map((u) => (
-                <tr key={u.id} style={{ opacity: 0.85 }}>
-                  <Td>{u.fullName}{u.role === 'user' && u.probationPassed && <ProbationBadge>Прошёл</ProbationBadge>}</Td>
-                  <Td>{u.username}</Td>
-                  <Td>{u.email || '—'}</Td>
-                  <Td>
-                    <BtnRestore type="button" onClick={() => handleRestore(u.id)}><FiRotateCcw size={14} /> Восстановить</BtnRestore>
-                  </Td>
-                </tr>
-              ))}
-              </tbody>
-            </Table>
-          </TableWrap>
-        </>
-      )}
 
       {modal && (
         <ModalOverlay onClick={() => setModal(false)}>
