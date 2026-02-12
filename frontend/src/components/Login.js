@@ -1,9 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import styled from 'styled-components';
 import { FiLogIn, FiSun, FiMoon } from 'react-icons/fi';
 import { useTheme } from '../ThemeContext';
 import { log } from '../utils/logger';
 import { apiUrl } from '../utils/api';
+
+const backgroundBase = process.env.NODE_ENV === 'production' ? '/static' : '';
+const BACKGROUNDS = [
+  { type: 'video', src: `${backgroundBase}/background/20250708_179_Mountain_Drilling_Adventure_simple_compose_01jzn6.mp4` },
+  { type: 'gif', src: `${backgroundBase}/background/20250714_1154Majestic_Drilling_Journey_simple_compose_01k0428m.gif` },
+  { type: 'gif', src: `${backgroundBase}/background/20250708_145_Drilling_Rig_Journey_simple_compose_01jzn8022zf70byma587xr2e2q.gif` },
+  { type: 'video', src: `${backgroundBase}/background/20250708_1719_Mountain_Drilling_Adventure_simple_compose_01jzn6.mp4` },
+];
+const GIF_DURATION_MS = 10000;
+const VIDEO_DURATION_MS = 2000;
 
 const LoginContainer = styled.div`
   position: relative;
@@ -15,11 +25,59 @@ const LoginContainer = styled.div`
   padding: 20px;
   padding-left: max(16px, env(safe-area-inset-left));
   padding-right: max(16px, env(safe-area-inset-right));
+  overflow: hidden;
   @media (max-width: 480px) {
     padding: 12px;
     align-items: flex-start;
     padding-top: max(24px, env(safe-area-inset-top));
   }
+`;
+
+const BackgroundLayer = styled.div`
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+`;
+
+const BackgroundVideo = styled.video`
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  min-width: 100%;
+  min-height: 100%;
+  width: auto;
+  height: auto;
+  transform: translate(-50%, -50%);
+  object-fit: cover;
+`;
+
+const BackgroundFallback = styled.img`
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  min-width: 100%;
+  min-height: 100%;
+  width: auto;
+  height: auto;
+  transform: translate(-50%, -50%);
+  object-fit: cover;
+`;
+
+const BackgroundOverlay = styled.div`
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 1;
+  pointer-events: none;
+`;
+
+const LoginContent = styled.div`
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
 `;
 
 const LoginCard = styled.div`
@@ -110,10 +168,16 @@ const ErrorMessage = styled.div`
   border: 1px solid ${(p) => p.theme.danger};
 `;
 
+const CardWrapper = styled.div`
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+`;
+
 const ThemeToggle = styled.button`
   position: absolute;
-  top: max(16px, env(safe-area-inset-top));
-  right: max(16px, env(safe-area-inset-right));
+  top: 0;
+  right: 0;
   padding: 10px;
   min-width: 44px;
   min-height: 44px;
@@ -125,6 +189,7 @@ const ThemeToggle = styled.button`
   border-radius: ${(p) => p.theme.radius};
   color: ${(p) => p.theme.text};
   cursor: pointer;
+  z-index: 3;
   &:hover {
     border-color: ${(p) => p.theme.accent};
     color: ${(p) => p.theme.accent};
@@ -136,6 +201,18 @@ const Login = ({ onLogin }) => {
   const [formData, setFormData] = useState({ username: '', password: '', remember: false });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [backgroundIndex, setBackgroundIndex] = useState(0);
+
+  const goNextBackground = useCallback(() => {
+    setBackgroundIndex((i) => (i + 1) % BACKGROUNDS.length);
+  }, []);
+
+  useEffect(() => {
+    const current = BACKGROUNDS[backgroundIndex];
+    const ms = current.type === 'video' ? VIDEO_DURATION_MS : GIF_DURATION_MS;
+    const t = setTimeout(goNextBackground, ms);
+    return () => clearTimeout(t);
+  }, [backgroundIndex, goNextBackground]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -170,12 +247,31 @@ const Login = ({ onLogin }) => {
     }
   };
 
+  const currentBg = BACKGROUNDS[backgroundIndex];
+
   return (
     <LoginContainer>
-      <ThemeToggle type="button" onClick={toggleTheme} title={isDark ? 'Светлая тема' : 'Тёмная тема'} aria-label="Переключить тему">
-        {isDark ? <FiSun size={20} /> : <FiMoon size={20} />}
-      </ThemeToggle>
-      <LoginCard>
+      <BackgroundLayer>
+        {currentBg.type === 'video' ? (
+          <BackgroundVideo
+            key={currentBg.src}
+            autoPlay
+            muted
+            playsInline
+          >
+            <source src={currentBg.src} type="video/mp4" />
+          </BackgroundVideo>
+        ) : (
+          <BackgroundFallback key={currentBg.src} src={currentBg.src} alt="" aria-hidden />
+        )}
+      </BackgroundLayer>
+      <BackgroundOverlay />
+      <LoginContent>
+        <CardWrapper>
+          <ThemeToggle type="button" onClick={toggleTheme} title={isDark ? 'Светлая тема' : 'Тёмная тема'} aria-label="Переключить тему">
+            {isDark ? <FiSun size={20} /> : <FiMoon size={20} />}
+          </ThemeToggle>
+          <LoginCard>
         <LoginTitle>AGB-HR</LoginTitle>
         {error && <ErrorMessage>{error}</ErrorMessage>}
         <form onSubmit={handleSubmit}>
@@ -208,6 +304,8 @@ const Login = ({ onLogin }) => {
           </LoginButton>
         </form>
       </LoginCard>
+        </CardWrapper>
+      </LoginContent>
     </LoginContainer>
   );
 };

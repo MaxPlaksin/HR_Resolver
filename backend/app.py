@@ -176,7 +176,7 @@ def update_user(user_id):
 @app.route('/api/users/candidates', methods=['GET'])
 @admin_required
 def list_candidates():
-    """Кандидаты на выбывание: пользователи (не админы), отсортированы по сумме звёзд по задачам (сначала с наименьшим баллом)."""
+    """Кандидаты на выбывание: пользователи (не админы), отсортированы по сумме баллов по задачам (сначала с наименьшим баллом)."""
     users = User.query.filter_by(role='user', is_active=True).all()
     result = []
     for u in users:
@@ -286,7 +286,7 @@ def update_task(task_id):
     if 'adminRating' in data:
         r = data.get('adminRating')
         try:
-            task.admin_rating = int(r) if r in (1, 2, 3) else None
+            task.admin_rating = int(r) if r in (1, 2, 3, 4, 5) else None
         except (TypeError, ValueError):
             task.admin_rating = None
         logger.info('update_task: установлен admin_rating=%s', task.admin_rating)

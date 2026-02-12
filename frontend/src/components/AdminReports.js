@@ -472,17 +472,17 @@ const AdminReports = () => {
                 </Screenshots>
               )}
               <ReviewBlock>
-                <ReviewLabel>Оценка по задаче (только для администратора)</ReviewLabel>
+                <ReviewLabel>Балл по задаче (1–5, только для администратора)</ReviewLabel>
                 <StarRow>
-                  {[1, 2, 3].map((star) => (
+                  {[1, 2, 3, 4, 5].map((score) => (
                     <StarBtn
-                      key={star}
+                      key={score}
                       type="button"
-                      $active={r.adminRating === star}
-                      onClick={() => saveTaskReview(r.taskId, star, commentDraft[r.taskId] ?? r.adminComment)}
-                      title={`${star} ${star === 1 ? 'звезда' : 'звезды'}`}
+                      $active={r.adminRating === score}
+                      onClick={() => saveTaskReview(r.taskId, score, commentDraft[r.taskId] ?? r.adminComment)}
+                      title={`${score} ${score === 1 ? 'балл' : 'баллов'}`}
                     >
-                      ★
+                      {score}
                     </StarBtn>
                   ))}
                 </StarRow>

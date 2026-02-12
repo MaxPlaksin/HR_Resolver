@@ -475,7 +475,7 @@ const AdminUsers = () => {
         </Table>
       </TableWrap>
 
-      {trash.length > 0 && (
+      {false && trash.length > 0 && (
         <>
           <SectionTitle>Корзина</SectionTitle>
           <TableWrap>

@@ -62,7 +62,7 @@ class Task(db.Model):
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    admin_rating = db.Column(db.Integer, nullable=True)   # 1, 2 или 3 звезды (только админ)
+    admin_rating = db.Column(db.Integer, nullable=True)   # 1–5 баллов (только админ)
     admin_comment = db.Column(db.Text, nullable=True)     # комментарий проверки (что так/не так)
 
     reports = db.relationship('WorkReport', backref='task', lazy=True, cascade='all, delete-orphan')

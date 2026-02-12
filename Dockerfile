@@ -26,6 +26,7 @@ COPY --from=frontend /app/build/index.html ./static/
 COPY --from=frontend /app/build/static ./static/
 COPY --from=frontend /app/build/logo.png ./static/
 COPY --from=frontend /app/build/logo.svg ./static/
+COPY --from=frontend /app/build/background ./static/background
 
 ENV FLASK_SERVE_STATIC=1
 EXPOSE 5000
