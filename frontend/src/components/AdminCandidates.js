@@ -516,28 +516,13 @@ const AdminCandidates = () => {
         <p style={{ color: theme?.textMuted }}>Нет пользователей с ролью «Пользователь» или оценки ещё не выставлялись.</p>
       ) : (
         <>
-          {pending.length > 0 && (
-            <>
-              <SectionTitle>Ещё проходят испытательный срок</SectionTitle>
-              {renderTable(pending, 'pending')}
-            </>
-          )}
-          {passed.length > 0 && (
-            <>
-              <SectionTitle>Прошёл испытательный срок</SectionTitle>
-              {renderTable(passed, 'passed')}
-            </>
-          )}
-          {notPassed.length > 0 && (
-            <>
-              <SectionTitle>Не прошёл испытательный срок</SectionTitle>
-              <BtnExport type="button" disabled={exporting} onClick={handleExportNotPassed}>
-                <FiDownload size={16} />
-                {exporting ? 'Формирование...' : 'Сформировать отчёт в Word (все)'}
-              </BtnExport>
-              {renderTable(notPassed, 'notPassed')}
-            </>
-          )}
+          <SectionTitle>Ещё проходят испытательный срок</SectionTitle>
+          {pending.length > 0 ? renderTable(pending, 'pending') : <p style={{ color: theme?.textMuted, marginBottom: 24 }}>В этой категории никого нет.</p>}
+
+          <SectionTitle>Прошёл испытательный срок</SectionTitle>
+          {passed.length > 0 ? renderTable(passed, 'passed') : <p style={{ color: theme?.textMuted, marginBottom: 24 }}>В этой категории никого нет.</p>}
+
+          {notPassed.length > 0 ? renderTable(notPassed, 'notPassed') : <p style={{ color: theme?.textMuted, marginBottom: 24 }}>В этой категории никого нет.</p>}
         </>
       )}
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import styled from 'styled-components';
 import { useTheme } from '../ThemeContext';
 import ReportForm from './ReportForm';
@@ -117,6 +117,9 @@ const UserTasks = ({ user }) => {
     load();
   }, []);
 
+  const taskIdsWithReport = useMemo(() => new Set(reports.map((r) => r.taskId)), [reports]);
+  const tasksWithoutReport = useMemo(() => tasks.filter((t) => !taskIdsWithReport.has(t.id)), [tasks, taskIdsWithReport]);
+
   const onReportSubmitted = () => {
     setReportTaskId(null);
     load();
@@ -139,7 +142,8 @@ const UserTasks = ({ user }) => {
         </Card>
       )}
       {tasks.length === 0 && <p style={{ color: theme?.textMuted }}>Вам пока не назначены задачи.</p>}
-      {tasks.map((t) => (
+      {tasks.length > 0 && tasksWithoutReport.length === 0 && <p style={{ color: theme?.textMuted }}>По всем назначенным задачам отчёт уже отправлен. Ниже — ваши отчёты.</p>}
+      {tasksWithoutReport.map((t) => (
         <Card key={t.id}>
           <CardTitle>{t.title}</CardTitle>
           <Meta>Поставлена: {formatDate(t.setDate)} · Срок: {formatDate(t.dueDate)}</Meta>

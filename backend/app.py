@@ -449,7 +449,9 @@ def get_task(task_id):
 @csrf.exempt
 @admin_required
 def update_task(task_id):
-    task = Task.query.get_or_404(task_id)
+    task = Task.query.get(task_id)
+    if not task:
+        return jsonify({'error': 'Задача не найдена'}), 404
     data = request.get_json()
     if data is None:
         return jsonify({'error': 'Требуется JSON в теле запроса'}), 400

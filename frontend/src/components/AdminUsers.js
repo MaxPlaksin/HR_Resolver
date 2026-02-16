@@ -3,7 +3,7 @@ import styled from 'styled-components';
 import { useTheme } from '../ThemeContext';
 import { log } from '../utils/logger';
 import { apiUrl } from '../utils/api';
-import { FiTrash2, FiRotateCcw, FiDownload } from 'react-icons/fi';
+import { FiTrash2, FiRotateCcw } from 'react-icons/fi';
 
 const PageTitle = styled.h2`
   color: ${(p) => p.theme.text};
@@ -283,8 +283,6 @@ const AdminUsers = ({ showOnlyTrash = false }) => {
     employmentStartDate: '', probationEndDate: '', probationDurationMonths: '',
   });
   const [error, setError] = useState('');
-  const [exportingNotPassed, setExportingNotPassed] = useState(false);
-
   const load = async () => {
     if (showOnlyTrash) {
       const resTrash = await fetch(apiUrl('/api/users?deleted=1'), { credentials: 'include' });
@@ -447,26 +445,7 @@ const AdminUsers = ({ showOnlyTrash = false }) => {
 
   const admins = useMemo(() => users.filter((u) => u.role === 'admin'), [users]);
   const usersList = useMemo(() => users.filter((u) => u.role === 'user'), [users]);
-  const notPassedCount = useMemo(() => usersList.filter((u) => u.probationFailedAt).length, [usersList]);
 
-  const handleExportNotPassed = async () => {
-    setExportingNotPassed(true);
-    try {
-      const res = await fetch(apiUrl('/api/candidates/not-passed/export'), { credentials: 'include' });
-      if (!res.ok) throw new Error(res.statusText);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'candidates_not_passed.docx';
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (e) {
-      log.error('exportNotPassed', e.message);
-    } finally {
-      setExportingNotPassed(false);
-    }
-  };
   const searchLower = search.trim().toLowerCase();
   const usersFiltered = useMemo(
     () =>
@@ -592,21 +571,6 @@ const AdminUsers = ({ showOnlyTrash = false }) => {
           </tbody>
         </Table>
       </TableWrap>
-
-      {notPassedCount > 0 && (
-        <>
-          <SectionTitle>Не прошёл испытательный срок</SectionTitle>
-          <Btn
-            type="button"
-            onClick={handleExportNotPassed}
-            disabled={exportingNotPassed}
-            style={{ marginBottom: 8, display: 'inline-flex', alignItems: 'center', gap: 8 }}
-          >
-            <FiDownload size={16} />
-            {exportingNotPassed ? 'Формирование...' : 'Сформировать отчёт в Word'}
-          </Btn>
-        </>
-      )}
 
       {modal && (
         <ModalOverlay onClick={() => setModal(false)}>

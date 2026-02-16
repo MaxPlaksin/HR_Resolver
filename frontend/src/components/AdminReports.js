@@ -332,7 +332,13 @@ const AdminReports = () => {
   const [saveSuccessTaskId, setSaveSuccessTaskId] = useState(null);
 
   const saveTaskReview = async (taskId, adminRating, adminComment) => {
-    setSavingTaskId(taskId);
+    const tid = taskId != null ? Number(taskId) : NaN;
+    if (!Number.isInteger(tid) || tid < 1) {
+      setSaveError('Неверный идентификатор задачи. Обновите страницу.');
+      setSaveErrorTaskId(taskId);
+      return;
+    }
+    setSavingTaskId(tid);
     setSaveError(null);
     setSaveErrorTaskId(null);
     setSaveSuccessTaskId(null);
@@ -340,7 +346,7 @@ const AdminReports = () => {
       const rating = adminRating === undefined || adminRating === null ? null : Number(adminRating);
       const comment = adminComment == null ? '' : String(adminComment);
       const payload = { adminRating: rating, adminComment: comment };
-      const putRes = await fetch(apiUrl(`/api/tasks/${taskId}`), {
+      const putRes = await fetch(apiUrl(`/api/tasks/${tid}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -349,17 +355,17 @@ const AdminReports = () => {
       });
       if (!putRes.ok) {
         const err = await putRes.json().catch(() => ({}));
-        setSaveError(err.error || `Ошибка сохранения (${putRes.status})`);
-        setSaveErrorTaskId(taskId);
+        setSaveError(err.error || (putRes.status === 404 ? 'Задача не найдена. Обновите страницу.' : `Ошибка сохранения (${putRes.status})`));
+        setSaveErrorTaskId(tid);
         return;
       }
       await loadReports(showArchived);
-      setCommentDraft((prev) => ({ ...prev, [taskId]: undefined }));
-      setSaveSuccessTaskId(taskId);
-      setTimeout(() => setSaveSuccessTaskId((id) => (id === taskId ? null : id)), 4000);
+      setCommentDraft((prev) => ({ ...prev, [tid]: undefined }));
+      setSaveSuccessTaskId(tid);
+      setTimeout(() => setSaveSuccessTaskId((id) => (id === tid ? null : id)), 4000);
     } catch (e) {
       setSaveError('Ошибка соединения с сервером');
-      setSaveErrorTaskId(taskId);
+      setSaveErrorTaskId(tid);
     } finally {
       setSavingTaskId(null);
     }
