@@ -48,7 +48,7 @@ const Th = styled.th`
   color: ${(p) => p.theme.textMuted};
   font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
+  text-transform: ${(p) => (p.$normalCase ? 'none' : 'uppercase')};
 `;
 
 const Td = styled.td`
@@ -149,9 +149,13 @@ const Select = styled.select`
 
 const Buttons = styled.div`
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 20px;
+  & > button {
+    margin-bottom: 0;
+  }
   @media (max-width: 480px) {
     flex-direction: column;
   }
@@ -160,6 +164,9 @@ const Buttons = styled.div`
 const BtnSecondary = styled.button`
   padding: 12px 18px;
   min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: transparent;
   border: 1px solid ${(p) => p.theme.border};
   color: ${(p) => p.theme.textMuted};

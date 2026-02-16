@@ -54,10 +54,25 @@ cd frontend && npm install && npm start
 
 ### Docker — один образ (фронт + бэкенд в одном контейнере)
 
-Сборка и запуск всего из **одного Dockerfile** в корне:
+**Вариант 1 — через Makefile (рекомендуется):**
+
+Запустите Docker Desktop, затем в корне проекта:
+
+```bash
+make local-up
+```
+
+Поднимет контейнеры, выполнит миграции и создаст админа. Приложение: **http://localhost:5001** (логин **admin** / **agb-admin**).
+
+Остановка: `make local-down`.
+
+**Вариант 2 — вручную:**
 
 ```bash
 docker compose up --build -d
+# после готовности postgres (≈5 сек):
+docker compose exec app python init_db.py
+docker compose exec app python create_admin.py
 ```
 
 - **Приложение:** http://localhost:5001 (интерфейс и API в одном контейнере).
@@ -65,7 +80,7 @@ docker compose up --build -d
 
 ### Первый запуск (таблицы и админ)
 
-После первого запуска (Docker):
+После первого запуска (Docker), если не использовали `make local-up`:
 
 ```bash
 docker compose exec app python init_db.py
@@ -73,6 +88,20 @@ docker compose exec app python create_admin.py
 ```
 
 Логин: **admin** / **agb-admin**.
+
+### Деплой на сервер
+
+После доработок локально — залить проект на сервер и запустить:
+
+```bash
+# Укажите пароль (или используйте ssh-ключ и команды без sshpass)
+export SSH_PASS='ваш_пароль_от_root@185.152.93.76'
+make deploy
+```
+
+Либо вручную: rsync проекта в `/root/AGB-HR-SYSTEM/` на сервере, затем на сервере `docker compose build --no-cache app`, `docker compose up -d`, `docker compose exec app python init_db.py`.
+
+Сайт после деплоя: **http://185.152.93.76:5001**.
 
 ## Важно
 

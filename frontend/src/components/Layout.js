@@ -94,6 +94,11 @@ const Main = styled.main`
   flex: 1;
   padding: 24px;
   overflow: visible;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
   @media (max-width: 768px) {
     padding: 16px;
   }
@@ -119,7 +124,6 @@ const Layout = ({ user, onLogout, children }) => {
             {isDark ? <FiSun size={18} /> : <FiMoon size={18} />}
           </ThemeToggle>
           <UserName>{user?.fullName || user?.username}</UserName>
-          {user?.role === 'admin' && <span style={{ color: theme.accent, fontSize: 12 }}>Админ</span>}
           <LogoutBtn type="button" onClick={handleLogout}>Выйти</LogoutBtn>
         </UserBlock>
       </Header>
