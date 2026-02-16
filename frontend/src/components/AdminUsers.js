@@ -3,7 +3,7 @@ import styled from 'styled-components';
 import { useTheme } from '../ThemeContext';
 import { log } from '../utils/logger';
 import { apiUrl } from '../utils/api';
-import { FiTrash2, FiRotateCcw } from 'react-icons/fi';
+import { FiTrash2, FiRotateCcw, FiDownload } from 'react-icons/fi';
 
 const PageTitle = styled.h2`
   color: ${(p) => p.theme.text};
@@ -23,6 +23,10 @@ const SectionTitle = styled.h3`
 
 const Btn = styled.button`
   padding: 10px 18px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: ${(p) => p.theme.accent};
   color: white;
   border: none;
@@ -201,12 +205,20 @@ const ProbationBadge = styled.span`
 
 const Buttons = styled.div`
   display: flex;
+  align-items: center;
   gap: 10px;
   margin-top: 20px;
+  & > button {
+    margin-bottom: 0;
+  }
 `;
 
 const BtnSecondary = styled.button`
   padding: 10px 18px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: transparent;
   border: 1px solid ${(p) => p.theme.border};
   color: ${(p) => p.theme.textMuted};
@@ -266,8 +278,12 @@ const AdminUsers = ({ showOnlyTrash = false }) => {
   const [search, setSearch] = useState('');
   const [modal, setModal] = useState(false);
   const [editId, setEditId] = useState(null);
-  const [form, setForm] = useState({ username: '', email: '', password: '', fullName: '', role: 'user', probationPassed: false });
+  const [form, setForm] = useState({
+    username: '', email: '', password: '', fullName: '', role: 'user', probationPassed: false,
+    employmentStartDate: '', probationEndDate: '', probationDurationMonths: '',
+  });
   const [error, setError] = useState('');
+  const [exportingNotPassed, setExportingNotPassed] = useState(false);
 
   const load = async () => {
     if (showOnlyTrash) {
@@ -289,9 +305,20 @@ const AdminUsers = ({ showOnlyTrash = false }) => {
     load();
   }, []);
 
+  const addMonths = (dateStr, months) => {
+    if (!dateStr || !months) return '';
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return '';
+    d.setMonth(d.getMonth() + Number(months));
+    return d.toISOString().slice(0, 10);
+  };
+
   const openCreate = () => {
     setEditId(null);
-    setForm({ username: '', email: '', password: '', fullName: '', role: 'user', probationPassed: false });
+    setForm({
+      username: '', email: '', password: '', fullName: '', role: 'user', probationPassed: false,
+      employmentStartDate: '', probationEndDate: '', probationDurationMonths: '',
+    });
     setError('');
     setModal(true);
   };
@@ -305,6 +332,9 @@ const AdminUsers = ({ showOnlyTrash = false }) => {
       fullName: u.fullName || '',
       role: u.role || 'user',
       probationPassed: !!u.probationPassed,
+      employmentStartDate: u.employmentStartDate ? u.employmentStartDate.slice(0, 10) : '',
+      probationEndDate: u.probationEndDate ? u.probationEndDate.slice(0, 10) : '',
+      probationDurationMonths: '',
     });
     setError('');
     setModal(true);
@@ -321,6 +351,11 @@ const AdminUsers = ({ showOnlyTrash = false }) => {
     };
     const emailTrimmed = form.email.trim();
     if (emailTrimmed) payload.email = emailTrimmed;
+    if (form.role === 'user') {
+      if (form.employmentStartDate) payload.employmentStartDate = form.employmentStartDate;
+      if (form.probationEndDate) payload.probationEndDate = form.probationEndDate;
+      if (form.probationDurationMonths) payload.probationDurationMonths = Number(form.probationDurationMonths);
+    }
     log.info('createUser: отправка', { ...payload, password: '***' });
     try {
       const res = await fetch(apiUrl('/api/users'), {
@@ -356,7 +391,12 @@ const AdminUsers = ({ showOnlyTrash = false }) => {
       role: form.role || 'user',
       email: form.email.trim() || null,
     };
-    if (form.role === 'user') payload.probationPassed = form.probationPassed;
+    if (form.role === 'user') {
+      payload.probationPassed = form.probationPassed;
+      payload.employmentStartDate = form.employmentStartDate || null;
+      payload.probationEndDate = form.probationEndDate || null;
+      if (form.probationDurationMonths) payload.probationDurationMonths = Number(form.probationDurationMonths);
+    }
     if (form.password) payload.password = form.password;
     try {
       const res = await fetch(apiUrl(`/api/users/${editId}`), {
@@ -407,6 +447,26 @@ const AdminUsers = ({ showOnlyTrash = false }) => {
 
   const admins = useMemo(() => users.filter((u) => u.role === 'admin'), [users]);
   const usersList = useMemo(() => users.filter((u) => u.role === 'user'), [users]);
+  const notPassedCount = useMemo(() => usersList.filter((u) => u.probationFailedAt).length, [usersList]);
+
+  const handleExportNotPassed = async () => {
+    setExportingNotPassed(true);
+    try {
+      const res = await fetch(apiUrl('/api/candidates/not-passed/export'), { credentials: 'include' });
+      if (!res.ok) throw new Error(res.statusText);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'candidates_not_passed.docx';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      log.error('exportNotPassed', e.message);
+    } finally {
+      setExportingNotPassed(false);
+    }
+  };
   const searchLower = search.trim().toLowerCase();
   const usersFiltered = useMemo(
     () =>
@@ -533,6 +593,21 @@ const AdminUsers = ({ showOnlyTrash = false }) => {
         </Table>
       </TableWrap>
 
+      {notPassedCount > 0 && (
+        <>
+          <SectionTitle>Не прошёл испытательный срок</SectionTitle>
+          <Btn
+            type="button"
+            onClick={handleExportNotPassed}
+            disabled={exportingNotPassed}
+            style={{ marginBottom: 8, display: 'inline-flex', alignItems: 'center', gap: 8 }}
+          >
+            <FiDownload size={16} />
+            {exportingNotPassed ? 'Формирование...' : 'Сформировать отчёт в Word'}
+          </Btn>
+        </>
+      )}
+
       {modal && (
         <ModalOverlay onClick={() => setModal(false)}>
           <Modal onClick={(e) => e.stopPropagation()}>
@@ -558,6 +633,53 @@ const AdminUsers = ({ showOnlyTrash = false }) => {
                   <option value="user">Пользователь</option>
                 </Select>
               </Row>
+              {form.role === 'user' && (
+                <>
+                  <Row>
+                    <Label>Дата принятия на работу</Label>
+                    <Input
+                      type="date"
+                      value={form.employmentStartDate}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setForm((f) => ({
+                          ...f,
+                          employmentStartDate: v,
+                          ...(f.probationDurationMonths ? { probationEndDate: addMonths(v, f.probationDurationMonths) } : {}),
+                        }));
+                      }}
+                    />
+                  </Row>
+                  <Row>
+                    <Label>Срок испытательного срока</Label>
+                    <Select
+                      value={form.probationDurationMonths}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setForm((f) => ({
+                          ...f,
+                          probationDurationMonths: v,
+                          ...(v && f.employmentStartDate ? { probationEndDate: addMonths(f.employmentStartDate, v) } : {}),
+                        }));
+                      }}
+                    >
+                      <option value="">Вручную</option>
+                      <option value="1">1 месяц</option>
+                      <option value="2">2 месяца</option>
+                      <option value="3">3 месяца</option>
+                      <option value="6">6 месяцев</option>
+                    </Select>
+                  </Row>
+                  <Row>
+                    <Label>Окончание испытательного срока</Label>
+                    <Input
+                      type="date"
+                      value={form.probationEndDate}
+                      onChange={(e) => setForm((f) => ({ ...f, probationEndDate: e.target.value }))}
+                    />
+                  </Row>
+                </>
+              )}
               {isEdit && form.role === 'user' && (
                 <Row>
                   <Label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>

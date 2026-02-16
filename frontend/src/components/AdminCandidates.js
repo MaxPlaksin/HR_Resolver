@@ -32,7 +32,7 @@ const Table = styled.table`
 `;
 
 const Th = styled.th`
-  text-align: left;
+  text-align: center;
   padding: 12px 16px;
   background: ${(p) => p.theme.bg};
   color: ${(p) => p.theme.textMuted};
@@ -42,10 +42,20 @@ const Th = styled.th`
 `;
 
 const Td = styled.td`
+  text-align: center;
   padding: 12px 16px;
   border-top: 1px solid ${(p) => p.theme.border};
   color: ${(p) => p.theme.text};
   font-size: 14px;
+  vertical-align: middle;
+`;
+
+const ActionGroup = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
 `;
 
 const Stars = styled.span`
@@ -64,9 +74,14 @@ const Badge = styled.span`
   color: ${(p) => (p.$passed ? (p.theme.success || '#22c55e') : 'inherit')};
 `;
 
+const btnActionSize = '44px';
+const btnActionMinWidth = '200px';
+
 const BtnProbation = styled.button`
-  padding: 6px 12px;
-  min-height: 44px;
+  padding: 10px 16px;
+  min-height: ${btnActionSize};
+  min-width: ${btnActionMinWidth};
+  height: ${btnActionSize};
   font-size: 13px;
   border-radius: ${(p) => p.theme.radius};
   cursor: pointer;
@@ -74,6 +89,10 @@ const BtnProbation = styled.button`
   background: ${(p) => (p.$passed ? 'transparent' : (p.theme.success || '#22c55e'))};
   color: ${(p) => (p.$passed ? p.theme.success : 'white')};
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   &:hover {
     opacity: 0.9;
   }
@@ -84,8 +103,10 @@ const BtnProbation = styled.button`
 `;
 
 const BtnDelete = styled.button`
-  padding: 6px 12px;
-  min-height: 44px;
+  padding: 10px 16px;
+  min-height: ${btnActionSize};
+  min-width: ${btnActionMinWidth};
+  height: ${btnActionSize};
   font-size: 13px;
   border-radius: ${(p) => p.theme.radius};
   cursor: pointer;
@@ -93,7 +114,10 @@ const BtnDelete = styled.button`
   background: transparent;
   color: ${(p) => p.theme.danger};
   white-space: nowrap;
-  margin-left: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   &:hover {
     background: ${(p) => p.theme.danger};
     color: white;
@@ -103,31 +127,21 @@ const BtnDelete = styled.button`
     cursor: not-allowed;
   }
   @media (max-width: 768px) {
-    margin-left: 0;
     margin-top: 4px;
   }
 `;
 
 const CellActions = styled.td`
+  text-align: center;
   padding: 12px 16px;
   border-top: 1px solid ${(p) => p.theme.border};
   color: ${(p) => p.theme.text};
   font-size: 14px;
   vertical-align: middle;
-  & > * + * {
-    margin-left: 8px;
-  }
-  @media (max-width: 768px) {
-    & > * {
-      display: block;
-      margin-left: 0 !important;
-      margin-top: 4px;
-    }
-  }
 `;
 
 const BtnSecondary = styled.button`
-  padding: 8px 16px;
+  padding: 10px 16px;
   min-height: 44px;
   font-size: 14px;
   border-radius: ${(p) => p.theme.radius};
@@ -135,15 +149,26 @@ const BtnSecondary = styled.button`
   border: 1px solid ${(p) => p.theme.border};
   background: transparent;
   color: ${(p) => p.theme.text};
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   &:hover {
     border-color: ${(p) => p.theme.accent};
     color: ${(p) => p.theme.accent};
   }
 `;
 
+const ModalButtons = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+`;
+
 const BtnNotPassed = styled.button`
-  padding: 6px 12px;
-  min-height: 44px;
+  padding: 10px 16px;
+  min-height: ${btnActionSize};
+  min-width: ${btnActionMinWidth};
+  height: ${btnActionSize};
   font-size: 13px;
   border-radius: ${(p) => p.theme.radius};
   cursor: pointer;
@@ -151,7 +176,10 @@ const BtnNotPassed = styled.button`
   background: transparent;
   color: ${(p) => p.theme.danger};
   white-space: nowrap;
-  margin-left: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   &:hover {
     background: ${(p) => p.theme.danger};
     color: white;
@@ -186,6 +214,32 @@ const BtnExport = styled.button`
   margin-bottom: 16px;
   &:hover {
     opacity: 0.9;
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+`;
+
+const BtnReport = styled.button`
+  padding: 10px 16px;
+  min-height: ${btnActionSize};
+  min-width: ${btnActionMinWidth};
+  height: ${btnActionSize};
+  font-size: 13px;
+  border-radius: ${(p) => p.theme.radius};
+  cursor: pointer;
+  border: 1px solid ${(p) => p.theme.accent};
+  background: transparent;
+  color: ${(p) => p.theme.accent};
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  &:hover {
+    background: ${(p) => p.theme.accent};
+    color: white;
   }
   &:disabled {
     opacity: 0.6;
@@ -240,6 +294,7 @@ const AdminCandidates = () => {
   const [notPassedModal, setNotPassedModal] = useState(null);
   const [notPassedComment, setNotPassedComment] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [exportingId, setExportingId] = useState(null);
 
   const load = async () => {
     const res = await fetch(apiUrl('/api/users/candidates'), { credentials: 'include' });
@@ -310,6 +365,35 @@ const AdminCandidates = () => {
     }
   };
 
+  const formatDate = (iso) => {
+    if (!iso) return '—';
+    try {
+      const d = new Date(iso.slice(0, 10));
+      return d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    } catch {
+      return '—';
+    }
+  };
+
+  const handleExportOne = async (userId, fullName) => {
+    setExportingId(userId);
+    try {
+      const res = await fetch(apiUrl(`/api/candidates/${userId}/export`), { credentials: 'include' });
+      if (!res.ok) throw new Error(res.statusText);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `candidate_${(fullName || userId).replace(/[^\w\s-]/g, '')}.docx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setExportingId(null);
+    }
+  };
+
   const pending = useMemo(() => list.filter((u) => !u.probationPassed && !u.probationFailedAt), [list]);
   const passed = useMemo(() => list.filter((u) => u.probationPassed), [list]);
   const notPassed = useMemo(() => list.filter((u) => u.probationFailedAt), [list]);
@@ -338,6 +422,8 @@ const AdminCandidates = () => {
             <Th>Сумма баллов</Th>
             <Th>Оценённых</Th>
             <Th>Всего</Th>
+            <Th>Дата приёма</Th>
+            <Th>Окончание срока</Th>
             <Th>Испытательный срок</Th>
             <Th>Действия</Th>
           </tr>
@@ -350,52 +436,65 @@ const AdminCandidates = () => {
               <Td><Stars>{u.totalStars}</Stars> баллов</Td>
               <Td>{u.tasksRatedCount}</Td>
               <Td>{u.tasksTotalCount}</Td>
+              <Td>{formatDate(u.employmentStartDate)}</Td>
+              <Td>{formatDate(u.probationEndDate)}</Td>
               <Td>
-                {section === 'pending' && (
-                  <>
-                    <BtnProbation
-                      type="button"
-                      $passed={false}
-                      disabled={updatingId === u.userId}
-                      onClick={() => setProbationPassed(u.userId, true)}
-                    >
-                      {updatingId === u.userId ? '...' : 'Отметить как прошедшего'}
-                    </BtnProbation>
-                    <BtnNotPassed
-                      type="button"
-                      disabled={updatingId === u.userId}
-                      onClick={() => openNotPassedModal(u)}
-                    >
-                      {updatingId === u.userId ? '...' : 'Не прошёл'}
-                    </BtnNotPassed>
-                  </>
-                )}
-                {section === 'passed' && (
-                  <>
-                    <Badge $passed>Прошёл</Badge>
-                    <BtnProbation
-                      type="button"
-                      $passed
-                      disabled={updatingId === u.userId}
-                      onClick={() => setProbationPassed(u.userId, false)}
-                      style={{ marginLeft: 8 }}
-                    >
-                      {updatingId === u.userId ? '...' : 'Снять отметку'}
-                    </BtnProbation>
-                  </>
-                )}
-                {section === 'notPassed' && (
-                  <span style={{ color: theme?.textMuted }}>Не прошёл</span>
-                )}
+                <ActionGroup>
+                  {section === 'pending' && (
+                    <>
+                      <BtnProbation
+                        type="button"
+                        $passed={false}
+                        disabled={updatingId === u.userId}
+                        onClick={() => setProbationPassed(u.userId, true)}
+                      >
+                        {updatingId === u.userId ? '...' : 'Отметить как прошедшего'}
+                      </BtnProbation>
+                      <BtnNotPassed
+                        type="button"
+                        disabled={updatingId === u.userId}
+                        onClick={() => openNotPassedModal(u)}
+                      >
+                        {updatingId === u.userId ? '...' : 'Не прошёл'}
+                      </BtnNotPassed>
+                    </>
+                  )}
+                  {section === 'passed' && (
+                    <>
+                      <Badge $passed>Прошёл</Badge>
+                      <BtnProbation
+                        type="button"
+                        $passed
+                        disabled={updatingId === u.userId}
+                        onClick={() => setProbationPassed(u.userId, false)}
+                      >
+                        {updatingId === u.userId ? '...' : 'Снять отметку'}
+                      </BtnProbation>
+                    </>
+                  )}
+                  {section === 'notPassed' && (
+                    <span style={{ color: theme?.textMuted }}>Не прошёл</span>
+                  )}
+                </ActionGroup>
               </Td>
               <CellActions>
-                <BtnDelete
-                  type="button"
-                  disabled={deletingId === u.userId}
-                  onClick={() => handleDelete(u.userId, u.fullName)}
-                >
-                  {deletingId === u.userId ? '...' : 'Удалить'}
-                </BtnDelete>
+                <ActionGroup>
+                  <BtnReport
+                    type="button"
+                    disabled={exportingId === u.userId}
+                    onClick={() => handleExportOne(u.userId, u.fullName)}
+                  >
+                    <FiDownload size={14} />
+                    {exportingId === u.userId ? '...' : 'Отчёт'}
+                  </BtnReport>
+                  <BtnDelete
+                    type="button"
+                    disabled={deletingId === u.userId}
+                    onClick={() => handleDelete(u.userId, u.fullName)}
+                  >
+                    {deletingId === u.userId ? '...' : 'Удалить'}
+                  </BtnDelete>
+                </ActionGroup>
               </CellActions>
             </tr>
           ))}
@@ -419,13 +518,13 @@ const AdminCandidates = () => {
         <>
           {pending.length > 0 && (
             <>
-              <SectionTitle>Кандидаты (без решения)</SectionTitle>
+              <SectionTitle>Ещё проходят испытательный срок</SectionTitle>
               {renderTable(pending, 'pending')}
             </>
           )}
           {passed.length > 0 && (
             <>
-              <SectionTitle>Прошедшие испытательный срок</SectionTitle>
+              <SectionTitle>Прошёл испытательный срок</SectionTitle>
               {renderTable(passed, 'passed')}
             </>
           )}
@@ -434,7 +533,7 @@ const AdminCandidates = () => {
               <SectionTitle>Не прошёл испытательный срок</SectionTitle>
               <BtnExport type="button" disabled={exporting} onClick={handleExportNotPassed}>
                 <FiDownload size={16} />
-                {exporting ? 'Формирование...' : 'Сформировать отчёт в Word'}
+                {exporting ? 'Формирование...' : 'Сформировать отчёт в Word (все)'}
               </BtnExport>
               {renderTable(notPassed, 'notPassed')}
             </>
@@ -454,12 +553,12 @@ const AdminCandidates = () => {
               value={notPassedComment}
               onChange={(e) => setNotPassedComment(e.target.value)}
             />
-            <div style={{ display: 'flex', gap: 10 }}>
+            <ModalButtons>
               <BtnProbation type="button" $passed={false} onClick={submitNotPassed} disabled={updatingId === notPassedModal.userId}>
                 {updatingId === notPassedModal.userId ? 'Сохранение...' : 'Сохранить'}
               </BtnProbation>
               <BtnSecondary type="button" onClick={closeNotPassedModal}>Отмена</BtnSecondary>
-            </div>
+            </ModalButtons>
           </Modal>
         </ModalOverlay>
       )}

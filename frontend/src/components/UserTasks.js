@@ -87,7 +87,16 @@ const ReportCard = styled.div`
   font-size: 14px;
 `;
 
-const UserTasks = () => {
+const formatDateOnly = (iso) => {
+  if (!iso) return '—';
+  try {
+    return new Date(iso.slice(0, 10)).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  } catch {
+    return '—';
+  }
+};
+
+const UserTasks = ({ user }) => {
   const { theme } = useTheme();
   const [tasks, setTasks] = useState([]);
   const [reports, setReports] = useState([]);
@@ -115,9 +124,20 @@ const UserTasks = () => {
 
   if (loading) return <PageTitle>Загрузка...</PageTitle>;
 
+  const hasProbationDates = user && (user.employmentStartDate || user.probationEndDate);
+
   return (
     <>
       <PageTitle>Мои задачи</PageTitle>
+      {hasProbationDates && (
+        <Card style={{ marginBottom: 16 }}>
+          <Meta style={{ marginBottom: 0 }}>
+            Дата приёма на работу: <strong>{formatDateOnly(user.employmentStartDate)}</strong>
+            {' · '}
+            Окончание испытательного срока: <strong>{formatDateOnly(user.probationEndDate)}</strong>
+          </Meta>
+        </Card>
+      )}
       {tasks.length === 0 && <p style={{ color: theme?.textMuted }}>Вам пока не назначены задачи.</p>}
       {tasks.map((t) => (
         <Card key={t.id}>

@@ -13,6 +13,11 @@ const AppWrap = styled.div`
   flex-direction: column;
   min-height: 100vh;
   background: ${(p) => p.theme.bg};
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 `;
 
 const Tabs = styled.div`
@@ -23,9 +28,10 @@ const Tabs = styled.div`
   padding-bottom: 0;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   &::-webkit-scrollbar {
-    height: 4px;
+    display: none;
   }
   @media (max-width: 768px) {
     margin-bottom: 16px;
@@ -133,7 +139,7 @@ function App() {
             {adminTab === 'trash' && <AdminUsers showOnlyTrash />}
           </>
         ) : (
-          <UserTasks />
+          <UserTasks user={user} />
         )}
       </Layout>
     </AppWrap>
