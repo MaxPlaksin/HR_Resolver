@@ -394,6 +394,17 @@ const AdminUsers = ({ showOnlyTrash = false }) => {
     if (res.ok) load();
   };
 
+  const handleEmptyTrash = async () => {
+    if (trash.length === 0) return;
+    if (!window.confirm(`Окончательно удалить всех пользователей из корзины (${trash.length})? Восстановить будет невозможно.`)) return;
+    try {
+      const res = await fetch(apiUrl('/api/users/trash'), { method: 'DELETE', credentials: 'include' });
+      if (res.ok) load();
+    } catch (e) {
+      log.error('emptyTrash', e.message);
+    }
+  };
+
   const admins = useMemo(() => users.filter((u) => u.role === 'admin'), [users]);
   const usersList = useMemo(() => users.filter((u) => u.role === 'user'), [users]);
   const searchLower = search.trim().toLowerCase();
@@ -416,6 +427,11 @@ const AdminUsers = ({ showOnlyTrash = false }) => {
     return (
       <>
         <PageTitle>Корзина</PageTitle>
+        {trash.length > 0 && (
+          <BtnDelete type="button" onClick={handleEmptyTrash} style={{ marginBottom: 16 }}>
+            <FiTrash2 size={14} /> Очистить корзину
+          </BtnDelete>
+        )}
         {trash.length === 0 ? (
           <p style={{ color: theme?.textMuted }}>В корзине никого нет.</p>
         ) : (

@@ -93,7 +93,7 @@ const LogoutBtn = styled.button`
 const Main = styled.main`
   flex: 1;
   padding: 24px;
-  overflow: auto;
+  overflow: visible;
   @media (max-width: 768px) {
     padding: 16px;
   }

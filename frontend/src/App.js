@@ -123,7 +123,7 @@ function App() {
               <Tab $active={adminTab === 'users'} onClick={() => setAdminTab('users')}>Пользователи</Tab>
               <Tab $active={adminTab === 'tasks'} onClick={() => setAdminTab('tasks')}>Задачи</Tab>
               <Tab $active={adminTab === 'reports'} onClick={() => setAdminTab('reports')}>Отчёты</Tab>
-              <Tab $active={adminTab === 'candidates'} onClick={() => setAdminTab('candidates')}>Кандидаты на выбывание</Tab>
+              <Tab $active={adminTab === 'candidates'} onClick={() => setAdminTab('candidates')}>Кандидаты</Tab>
               <Tab $active={adminTab === 'trash'} onClick={() => setAdminTab('trash')}>Корзина</Tab>
             </Tabs>
             {adminTab === 'users' && <AdminUsers />}

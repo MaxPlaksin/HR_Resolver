@@ -175,11 +175,43 @@ const BtnSecondary = styled.button`
 
 const formatDate = (s) => s ? new Date(s).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 
+const BtnEdit = styled.button`
+  padding: 6px 12px;
+  min-height: 36px;
+  font-size: 13px;
+  border-radius: ${(p) => p.theme.radius};
+  cursor: pointer;
+  border: 1px solid ${(p) => p.theme.border};
+  background: transparent;
+  color: ${(p) => p.theme.text};
+  margin-right: 8px;
+  &:hover {
+    border-color: ${(p) => p.theme.accent};
+    color: ${(p) => p.theme.accent};
+  }
+`;
+
+const BtnDelete = styled.button`
+  padding: 6px 12px;
+  min-height: 36px;
+  font-size: 13px;
+  border-radius: ${(p) => p.theme.radius};
+  cursor: pointer;
+  border: 1px solid ${(p) => p.theme.danger};
+  background: transparent;
+  color: ${(p) => p.theme.danger};
+  &:hover {
+    background: ${(p) => p.theme.danger};
+    color: white;
+  }
+`;
+
 const AdminTasks = () => {
   const [tasks, setTasks] = useState([]);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(false);
+  const [editId, setEditId] = useState(null);
   const [form, setForm] = useState({ title: '', description: '', assigneeId: '', setDate: '', dueDate: '' });
 
   const loadTasks = async () => {
@@ -199,23 +231,53 @@ const AdminTasks = () => {
     })();
   }, []);
 
-  const handleCreate = async (e) => {
+  const openCreate = () => {
+    setEditId(null);
+    setForm({ title: '', description: '', assigneeId: '', setDate: '', dueDate: '' });
+    setModal(true);
+  };
+
+  const openEdit = (t) => {
+    setEditId(t.id);
+    const setDate = t.setDate ? t.setDate.slice(0, 16) : '';
+    const dueDate = t.dueDate ? t.dueDate.slice(0, 16) : '';
+    setForm({
+      title: t.title || '',
+      description: t.description || '',
+      assigneeId: String(t.assigneeId || ''),
+      setDate: setDate,
+      dueDate: dueDate,
+    });
+    setModal(true);
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const assigneeId = form.assigneeId ? parseInt(form.assigneeId, 10) : null;
     if (!assigneeId) return;
     const setDate = form.setDate ? new Date(form.setDate).toISOString() : new Date().toISOString();
     const dueDate = form.dueDate ? new Date(form.dueDate).toISOString() : new Date().toISOString();
-    const res = await fetch(apiUrl('/api/tasks'), {
-      method: 'POST',
+    const payload = { title: form.title, description: form.description, assigneeId, setDate, dueDate };
+    const url = editId ? apiUrl(`/api/tasks/${editId}`) : apiUrl('/api/tasks');
+    const method = editId ? 'PUT' : 'POST';
+    const res = await fetch(url, {
+      method,
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ title: form.title, description: form.description, assigneeId, setDate, dueDate }),
+      body: JSON.stringify(payload),
     });
     if (res.ok) {
       setModal(false);
+      setEditId(null);
       setForm({ title: '', description: '', assigneeId: '', setDate: '', dueDate: '' });
       loadTasks();
     }
+  };
+
+  const handleDeleteTask = async (taskId, title) => {
+    if (!window.confirm(`Удалить задачу «${title}»? Отчёты и скриншоты будут удалены.`)) return;
+    const res = await fetch(apiUrl(`/api/tasks/${taskId}`), { method: 'DELETE', credentials: 'include' });
+    if (res.ok) loadTasks();
   };
 
   if (loading) return <PageTitle>Загрузка...</PageTitle>;
@@ -223,7 +285,7 @@ const AdminTasks = () => {
   return (
     <>
       <PageTitle>Задачи</PageTitle>
-      <Btn onClick={() => setModal(true)}>+ Новая задача</Btn>
+      <Btn onClick={openCreate}>+ Новая задача</Btn>
       <TableWrap>
         <Table>
           <thead>
@@ -233,6 +295,7 @@ const AdminTasks = () => {
               <Th>Дата постановки</Th>
               <Th>Срок</Th>
               <Th>Отчётов</Th>
+              <Th>Действия</Th>
             </tr>
           </thead>
           <tbody>
@@ -243,6 +306,10 @@ const AdminTasks = () => {
                 <Td>{formatDate(t.setDate)}</Td>
                 <Td>{formatDate(t.dueDate)}</Td>
                 <Td>{t.reportsCount || 0}</Td>
+                <Td>
+                  <BtnEdit type="button" onClick={() => openEdit(t)}>Редактировать</BtnEdit>
+                  <BtnDelete type="button" onClick={() => handleDeleteTask(t.id, t.title)}>Удалить</BtnDelete>
+                </Td>
               </tr>
             ))}
           </tbody>
@@ -252,8 +319,8 @@ const AdminTasks = () => {
       {modal && (
         <ModalOverlay onClick={() => setModal(false)}>
           <Modal onClick={(e) => e.stopPropagation()}>
-            <ModalTitle>Новая задача</ModalTitle>
-            <form onSubmit={handleCreate}>
+            <ModalTitle>{editId ? 'Редактировать задачу' : 'Новая задача'}</ModalTitle>
+            <form onSubmit={handleSubmit}>
               <Row>
                 <Label>Название</Label>
                 <Input value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} required placeholder="Текст задачи" />
@@ -280,7 +347,7 @@ const AdminTasks = () => {
                 <Input type="datetime-local" value={form.dueDate} onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))} required />
               </Row>
               <Buttons>
-                <Btn type="submit">Создать</Btn>
+                <Btn type="submit">{editId ? 'Сохранить' : 'Создать'}</Btn>
                 <BtnSecondary type="button" onClick={() => setModal(false)}>Отмена</BtnSecondary>
               </Buttons>
             </form>

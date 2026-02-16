@@ -161,6 +161,12 @@ def update_user(user_id):
         user.is_active = bool(data['isActive'])
     if data.get('probationPassed') is not None:
         user.probation_passed = bool(data['probationPassed'])
+        if user.probation_passed:
+            user.probation_failed_at = None
+            user.probation_comment = None
+        elif data.get('probationComment') is not None:
+            user.probation_failed_at = datetime.utcnow()
+            user.probation_comment = (data.get('probationComment') or '').strip() or None
     if data.get('password'):
         if len(data['password']) >= 8:
             user.password_hash = generate_password_hash(data['password'])
@@ -194,9 +200,58 @@ def list_candidates():
             'tasksRatedCount': count,
             'tasksTotalCount': len(u.assigned_tasks),
             'probationPassed': u.probation_passed,
+            'probationFailedAt': u.probation_failed_at.isoformat() if u.probation_failed_at else None,
+            'probationComment': u.probation_comment or '',
         })
     result.sort(key=lambda x: (x['totalStars'], -x['tasksRatedCount']))
     return jsonify(result)
+
+
+@app.route('/api/candidates/not-passed/export', methods=['GET'])
+@admin_required
+def export_not_passed_word():
+    """Экспорт списка кандидатов «Не прошёл» в Word: задача, выполнение, комментарий проверяющего."""
+    try:
+        from docx import Document
+        from docx.shared import Pt
+    except ImportError:
+        return jsonify({'error': 'Модуль python-docx не установлен'}), 500
+    users = User.query.filter_by(role='user', is_active=True).filter(User.probation_failed_at.isnot(None)).all()
+    doc = Document()
+    doc.add_heading('Кандидаты, не прошедшие испытательный срок', 0)
+    for u in users:
+        doc.add_heading(f'{u.full_name} ({u.username})', level=1)
+        doc.add_paragraph()
+        p = doc.add_paragraph()
+        p.add_run('Комментарий проверяющего (почему не прошёл): ').bold = True
+        doc.add_paragraph(u.probation_comment or '—')
+        doc.add_paragraph()
+        for t in u.assigned_tasks:
+            p = doc.add_paragraph()
+            p.add_run('Задача: ').bold = True
+            p.add_run(t.title or '—')
+            doc.add_paragraph(f'Срок: {(t.due_date.strftime("%d.%m.%Y") if t.due_date else "—")}')
+            for r in t.reports:
+                doc.add_paragraph(f'Отчёт ({r.created_at.strftime("%d.%m.%Y %H:%M") if r.created_at else ""}):')
+                doc.add_paragraph(r.report_text or '—')
+                status_label = {'completed': 'Выполнил', 'not_completed': 'Не выполнил', 'in_progress': 'В процессе'}.get(r.status, r.status)
+                doc.add_paragraph(f'Статус: {status_label}')
+                if t.admin_comment:
+                    pp = doc.add_paragraph()
+                    pp.add_run('Комментарий проверяющего по задаче: ').bold = True
+                    doc.add_paragraph(t.admin_comment)
+            if t.reports:
+                doc.add_paragraph()
+        doc.add_paragraph('—' * 30)
+    buffer = BytesIO()
+    doc.save(buffer)
+    buffer.seek(0)
+    return send_file(
+        buffer,
+        as_attachment=True,
+        download_name='candidates_not_passed.docx',
+        mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    )
 
 
 @app.route('/api/users/<int:user_id>', methods=['DELETE'])
@@ -210,6 +265,17 @@ def delete_user(user_id):
     db.session.commit()
     logger.info('delete_user: пользователь id=%s переведён в корзину', user_id)
     return jsonify({'message': 'Пользователь перемещён в корзину'}), 200
+
+
+@app.route('/api/users/trash', methods=['DELETE'])
+@admin_required
+@csrf.exempt
+def empty_trash():
+    """Окончательное удаление всех пользователей из корзины."""
+    deleted = User.query.filter_by(is_active=False).delete()
+    db.session.commit()
+    logger.info('empty_trash: удалено пользователей: %s', deleted)
+    return jsonify({'message': 'Корзина очищена', 'count': deleted}), 200
 
 
 # ——— Задачи (админ создаёт и назначает, пользователь видит свои) ———
