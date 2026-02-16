@@ -40,6 +40,13 @@ def init_db():
                 print(f"✅ Добавлена колонка users.{col}")
             except Exception:
                 db.session.rollback()
+        for col, typ in [('employment_start_date', 'DATE'), ('probation_end_date', 'DATE')]:
+            try:
+                db.session.execute(text(f'ALTER TABLE users ADD COLUMN {col} {typ}'))
+                db.session.commit()
+                print(f"✅ Добавлена колонка users.{col}")
+            except Exception:
+                db.session.rollback()
         print("✅ Таблицы созданы (PostgreSQL). Для создания администратора: python create_admin.py")
 
 if __name__ == '__main__':

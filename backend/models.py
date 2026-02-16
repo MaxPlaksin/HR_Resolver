@@ -24,6 +24,8 @@ class User(UserMixin, db.Model):
     probation_passed = db.Column(db.Boolean, default=False)  # отметка о прохождении испытательного срока
     probation_failed_at = db.Column(db.DateTime, nullable=True)  # когда отмечен как «не прошёл»
     probation_comment = db.Column(db.Text, nullable=True)    # комментарий проверяющего, почему не прошёл
+    employment_start_date = db.Column(db.Date, nullable=True)   # дата принятия на работу
+    probation_end_date = db.Column(db.Date, nullable=True)     # конец испытательного срока
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     last_login = db.Column(db.DateTime)
 
@@ -42,6 +44,8 @@ class User(UserMixin, db.Model):
             'probationPassed': self.probation_passed,
             'probationFailedAt': self.probation_failed_at.isoformat() if self.probation_failed_at else None,
             'probationComment': self.probation_comment or '',
+            'employmentStartDate': self.employment_start_date.isoformat() if self.employment_start_date else None,
+            'probationEndDate': self.probation_end_date.isoformat() if self.probation_end_date else None,
             'createdAt': self.created_at.isoformat(),
             'lastLogin': self.last_login.isoformat() if self.last_login else None,
         }

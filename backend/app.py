@@ -4,7 +4,7 @@ AGB-HR-SYSTEM: система для сотрудников на испытат�
 """
 import os
 import re
-from datetime import datetime
+from datetime import datetime, date, timedelta
 from io import BytesIO
 from flask import Flask, request, jsonify, send_from_directory, send_file
 from flask_cors import CORS
@@ -105,13 +105,41 @@ def create_user():
     role = (data.get('role') or 'user').strip()
     if role not in ('admin', 'user'):
         role = 'user'
+    employment_start_date = None
+    probation_end_date = None
+    if data.get('employmentStartDate'):
+        try:
+            employment_start_date = datetime.strptime(data['employmentStartDate'][:10], '%Y-%m-%d').date()
+        except (ValueError, TypeError):
+            pass
+    if data.get('probationEndDate'):
+        try:
+            probation_end_date = datetime.strptime(data['probationEndDate'][:10], '%Y-%m-%d').date()
+        except (ValueError, TypeError):
+            pass
+    if employment_start_date and not probation_end_date and data.get('probationDurationMonths'):
+        try:
+            from calendar import monthrange
+            months = int(data['probationDurationMonths'])
+            if 1 <= months <= 24:
+                y, m, d = employment_start_date.year, employment_start_date.month, employment_start_date.day
+                m += months
+                while m > 12:
+                    m -= 12
+                    y += 1
+                _, maxday = monthrange(y, m)
+                probation_end_date = date(y, m, min(d, maxday))
+        except (ValueError, TypeError):
+            pass
     try:
         user = User(
             username=username,
             email=email,
             password_hash=generate_password_hash(password),
             full_name=full_name,
-            role=role
+            role=role,
+            employment_start_date=employment_start_date,
+            probation_end_date=probation_end_date,
         )
         db.session.add(user)
         db.session.commit()
@@ -170,6 +198,36 @@ def update_user(user_id):
     if data.get('password'):
         if len(data['password']) >= 8:
             user.password_hash = generate_password_hash(data['password'])
+    if 'employmentStartDate' in data:
+        if data.get('employmentStartDate'):
+            try:
+                user.employment_start_date = datetime.strptime(data['employmentStartDate'][:10], '%Y-%m-%d').date()
+            except (ValueError, TypeError):
+                user.employment_start_date = None
+        else:
+            user.employment_start_date = None
+    if 'probationEndDate' in data:
+        if data.get('probationEndDate'):
+            try:
+                user.probation_end_date = datetime.strptime(data['probationEndDate'][:10], '%Y-%m-%d').date()
+            except (ValueError, TypeError):
+                user.probation_end_date = None
+        else:
+            user.probation_end_date = None
+    if data.get('probationDurationMonths') and user.employment_start_date and not data.get('probationEndDate'):
+        try:
+            from calendar import monthrange
+            months = int(data['probationDurationMonths'])
+            if 1 <= months <= 24:
+                y, m, d = user.employment_start_date.year, user.employment_start_date.month, user.employment_start_date.day
+                m += months
+                while m > 12:
+                    m -= 12
+                    y += 1
+                _, maxday = monthrange(y, m)
+                user.probation_end_date = date(y, m, min(d, maxday))
+        except (ValueError, TypeError):
+            pass
     try:
         db.session.commit()
         return jsonify(user.to_dict())
@@ -202,6 +260,8 @@ def list_candidates():
             'probationPassed': u.probation_passed,
             'probationFailedAt': u.probation_failed_at.isoformat() if u.probation_failed_at else None,
             'probationComment': u.probation_comment or '',
+            'employmentStartDate': u.employment_start_date.isoformat() if u.employment_start_date else None,
+            'probationEndDate': u.probation_end_date.isoformat() if u.probation_end_date else None,
         })
     result.sort(key=lambda x: (x['totalStars'], -x['tasksRatedCount']))
     return jsonify(result)
@@ -250,6 +310,68 @@ def export_not_passed_word():
         buffer,
         as_attachment=True,
         download_name='candidates_not_passed.docx',
+        mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    )
+
+
+def _build_candidate_doc(u, heading_title=None):
+    """Формирует Word-документ по одному кандидату (задачи, отчёты, комментарии)."""
+    from docx import Document
+    doc = Document()
+    if heading_title:
+        doc.add_heading(heading_title, 0)
+    doc.add_heading(f'{u.full_name} ({u.username})', level=1)
+    if u.employment_start_date or u.probation_end_date:
+        p = doc.add_paragraph()
+        p.add_run('Дата приёма: ').bold = True
+        p.add_run(u.employment_start_date.strftime('%d.%m.%Y') if u.employment_start_date else '—')
+        p.add_run('  |  Окончание испытательного срока: ')
+        p.add_run(u.probation_end_date.strftime('%d.%m.%Y') if u.probation_end_date else '—')
+    if u.probation_failed_at:
+        doc.add_paragraph()
+        pp = doc.add_paragraph()
+        pp.add_run('Комментарий проверяющего (почему не прошёл): ').bold = True
+        doc.add_paragraph(u.probation_comment or '—')
+    doc.add_paragraph()
+    for t in u.assigned_tasks:
+        p = doc.add_paragraph()
+        p.add_run('Задача: ').bold = True
+        p.add_run(t.title or '—')
+        doc.add_paragraph(f'Срок: {(t.due_date.strftime("%d.%m.%Y") if t.due_date else "—")}')
+        for r in t.reports:
+            doc.add_paragraph(f'Отчёт ({r.created_at.strftime("%d.%m.%Y %H:%M") if r.created_at else ""}):')
+            doc.add_paragraph(r.report_text or '—')
+            status_label = {'completed': 'Выполнил', 'not_completed': 'Не выполнил', 'in_progress': 'В процессе'}.get(r.status, r.status)
+            doc.add_paragraph(f'Статус: {status_label}')
+            if t.admin_comment:
+                pp = doc.add_paragraph()
+                pp.add_run('Комментарий проверяющего по задаче: ').bold = True
+                doc.add_paragraph(t.admin_comment)
+        if t.reports:
+            doc.add_paragraph()
+    return doc
+
+
+@app.route('/api/candidates/<int:user_id>/export', methods=['GET'])
+@admin_required
+def export_candidate_word(user_id):
+    """Экспорт отчёта по одному кандидату в Word."""
+    try:
+        from docx import Document
+    except ImportError:
+        return jsonify({'error': 'Модуль python-docx не установлен'}), 500
+    user = User.query.get_or_404(user_id)
+    if user.role != 'user' or not user.is_active:
+        return jsonify({'error': 'Пользователь не найден или не является кандидатом'}), 404
+    doc = _build_candidate_doc(user, heading_title='Отчёт по кандидату')
+    buffer = BytesIO()
+    doc.save(buffer)
+    buffer.seek(0)
+    safe_name = re.sub(r'[^\w\s-]', '', (user.full_name or user.username or 'candidate'))[:50]
+    return send_file(
+        buffer,
+        as_attachment=True,
+        download_name=f'candidate_{safe_name}_{user_id}.docx',
         mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     )
 
