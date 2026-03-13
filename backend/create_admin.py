@@ -18,22 +18,22 @@ def create_admin():
         
         if existing_admin:
             # Обновляем пароль существующего админа
-            existing_admin.password_hash = generate_password_hash('agb-admin')
-            existing_admin.email = 'admin@agb-taskflow.ru'
-            existing_admin.full_name = 'Администратор AGB'
+            existing_admin.password_hash = generate_password_hash('demo-admin')
+            existing_admin.email = 'admin@example.com'
+            existing_admin.full_name = 'Администратор системы'
             existing_admin.role = 'admin'
             existing_admin.is_active = True
             db.session.commit()
             print("✅ Пароль администратора обновлен")
             print("   Username: admin")
-            print("   Password: agb-admin")
+            print("   Password: demo-admin")
         else:
             # Создаем нового администратора
             admin = User(
                 username='admin',
-                email='admin@agb-taskflow.ru',
-                password_hash=generate_password_hash('agb-admin'),
-                full_name='Администратор AGB',
+                email='admin@example.com',
+                password_hash=generate_password_hash('demo-admin'),
+                full_name='Администратор системы',
                 role='admin',
                 is_active=True
             )
@@ -43,7 +43,7 @@ def create_admin():
             
             print("✅ Администратор создан:")
             print("   Username: admin")
-            print("   Password: agb-admin")
+            print("   Password: demo-admin")
 
 if __name__ == '__main__':
     create_admin()

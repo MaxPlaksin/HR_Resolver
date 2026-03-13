@@ -118,7 +118,7 @@ const Layout = ({ user, onLogout, children }) => {
   return (
     <>
       <Header>
-        <Title>AGB-HR</Title>
+        <Title>Demo HR System</Title>
         <UserBlock>
           <ThemeToggle type="button" onClick={toggleTheme} title={isDark ? 'Светлая тема' : 'Тёмная тема'} aria-label="Переключить тему">
             {isDark ? <FiSun size={18} /> : <FiMoon size={18} />}

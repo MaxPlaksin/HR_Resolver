@@ -272,7 +272,7 @@ const Login = ({ onLogin }) => {
             {isDark ? <FiSun size={20} /> : <FiMoon size={20} />}
           </ThemeToggle>
           <LoginCard>
-        <LoginTitle>AGB-HR</LoginTitle>
+        <LoginTitle>Demo HR System</LoginTitle>
         {error && <ErrorMessage>{error}</ErrorMessage>}
         <form onSubmit={handleSubmit}>
           <FormGroup>

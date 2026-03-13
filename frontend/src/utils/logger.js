@@ -1,8 +1,8 @@
 /**
- * Логирование в консоль для отладки (префикс [AGB-HR]).
+ * Логирование в консоль для отладки (префикс [HR-DEMO]).
  * В production можно отключить или перенаправить в внешний сервис.
  */
-const PREFIX = '[AGB-HR]';
+const PREFIX = '[HR-DEMO]';
 
 export const log = {
   info(...args) {

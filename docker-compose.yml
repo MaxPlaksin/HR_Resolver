@@ -1,20 +1,20 @@
-# AGB-HR-SYSTEM — один Dockerfile: фронт + бэкенд в одном образе
+# Demo HR System — один Dockerfile: фронт + бэкенд в одном образе
 services:
   postgres:
     image: postgres:15-alpine
-    container_name: agb_hr_system_postgres
+    container_name: hr_demo_system_postgres
     environment:
-      POSTGRES_DB: agb_hr_system
-      POSTGRES_USER: agb_hr_system
-      POSTGRES_PASSWORD: agbhr_system_secure
+      POSTGRES_DB: hr_demo_system
+      POSTGRES_USER: hr_demo_system
+      POSTGRES_PASSWORD: hr_demo_secure
     volumes:
-      - agb_hr_system_postgres_data:/var/lib/postgresql/data
+      - hr_demo_system_postgres_data:/var/lib/postgresql/data
     ports:
       - "5436:5432"
     networks:
-      - agb_hr_system_network
+      - hr_demo_system_network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U agb_hr_system -d agb_hr_system"]
+      test: ["CMD-SHELL", "pg_isready -U hr_demo_system -d hr_demo_system"]
       interval: 3s
       timeout: 5s
       retries: 5
@@ -23,27 +23,27 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: agb_hr_system_app
+    container_name: hr_demo_system_app
     environment:
-      DATABASE_URL: postgresql://agb_hr_system:agbhr_system_secure@postgres:5432/agb_hr_system
+      DATABASE_URL: postgresql://hr_demo_system:hr_demo_secure@postgres:5432/hr_demo_system
       SECRET_KEY: dev-secret-key-change-in-production
       FLASK_ENV: production
       PORT: "5000"
     volumes:
-      - agb_hr_system_uploads:/app/uploads
+      - hr_demo_system_uploads:/app/uploads
     ports:
       - "5001:5000"
     depends_on:
       postgres:
         condition: service_healthy
     networks:
-      - agb_hr_system_network
+      - hr_demo_system_network
     restart: unless-stopped
 
 volumes:
-  agb_hr_system_postgres_data:
-  agb_hr_system_uploads:
+  hr_demo_system_postgres_data:
+  hr_demo_system_uploads:
 
 networks:
-  agb_hr_system_network:
+  hr_demo_system_network:
     driver: bridge

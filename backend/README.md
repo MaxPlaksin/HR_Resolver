@@ -1,8 +1,8 @@
-# AGB-HR Backend
+# HR Demo Backend
 
 Flask API: пользователи, задачи, отчёты о работе (со скриншотами).
 
-**База данных: только PostgreSQL. Своя БД `agb_hr_system` — не пересекается с другими проектами.**
+**База данных: только PostgreSQL. Своя БД `hr_demo_system` — не пересекается с другими проектами.**
 
 При первом запуске локально: `cp .env.example .env` и при необходимости отредактируйте `DATABASE_URL` и `SECRET_KEY`.
 
@@ -12,7 +12,7 @@ Flask API: пользователи, задачи, отчёты о работе 
 # из корня проекта
 docker-compose up -d postgres
 # затем (backend можно запускать локально или в Docker):
-export DATABASE_URL=postgresql://agb_hr_system:agbhr_system_secure@localhost:5436/agb_hr_system
+export DATABASE_URL=postgresql://hr_demo_system:hr_demo_secure@localhost:5436/hr_demo_system
 cd backend && pip install -r requirements.txt
 python init_db.py
 python create_admin.py
@@ -23,10 +23,10 @@ python app.py
 
 ## Запуск без Docker (PostgreSQL должен быть установлен локально)
 
-Создайте БД и пользователя (например, БД `agb_hr_system`), затем:
+Создайте БД и пользователя (например, БД `hr_demo_system`), затем:
 
 ```bash
-export DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/agb_hr_system
+export DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/hr_demo_system
 python init_db.py
 python create_admin.py
 python app.py

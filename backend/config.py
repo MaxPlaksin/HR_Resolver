@@ -3,11 +3,11 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# База данных — только PostgreSQL, отдельная для AGB-HR-SYSTEM (не от другого проекта)
+# База данных — только PostgreSQL, отдельная для демонстрационного HR-приложения (не от другого проекта)
 def _database_uri():
     url = os.environ.get('DATABASE_URL')
     if not url:
-        return 'postgresql://agb_hr_system:agbhr_system_secure@localhost:5436/agb_hr_system'
+        return 'postgresql://hr_demo_system:hr_demo_secure@localhost:5436/hr_demo_system'
     # Heroku и др. могут отдавать postgres:// — SQLAlchemy требует postgresql://
     if url.startswith('postgres://'):
         url = 'postgresql://' + url[len('postgres://'):]
@@ -32,8 +32,9 @@ class Config:
         'http://127.0.0.1:3001',
         'http://127.0.0.1:3080',
         'http://127.0.0.1:3081',
-        'https://agb-taskflow.ru',
-        'https://www.agb-taskflow.ru',
-        'http://agb-taskflow.ru',
-        'http://www.agb-taskflow.ru'
+        # Примеры доменов для продакшена (замените на свои при реальном развёртывании):
+        'https://your-hr-demo.example.com',
+        'https://www.your-hr-demo.example.com',
+        'http://your-hr-demo.example.com',
+        'http://www.your-hr-demo.example.com'
     ]

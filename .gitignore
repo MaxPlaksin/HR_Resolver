@@ -61,8 +61,8 @@ yarn-error.log*
 # Docker volumes (старые и текущие имена)
 postgres_data/
 uploads_data/
-agb_hr_system_postgres_data/
-agb_hr_system_uploads/
+hr_demo_system_postgres_data/
+hr_demo_system_uploads/
 
 # Cookies and temporary files
 cookies.txt
